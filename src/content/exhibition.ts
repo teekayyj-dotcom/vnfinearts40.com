@@ -26,7 +26,7 @@ export interface ExhibitionContent {
 export const exhibition = {
   title: {
     vi: 'Mỹ thuật Việt Nam 40 năm Đổi mới (1986-2026)',
-    en: 'Vietnamese Fine Arts: 40 Years of Doi Moi (1986-2026)',
+    en: 'Vietnamese Fine Arts 40 Years of Doi Moi (1986-2026)',
   },
   dates: {
     vi: '21/12/2026 - 03/01/2027',
@@ -37,7 +37,8 @@ export const exhibition = {
     en: 'Nanyang Academy of Fine Arts (NAFA), Singapore',
   },
   intro: {
-    vi: '20 nghệ sĩ, 40 tác phẩm hội họa và điêu khắc, một góc nhìn về mỹ thuật Việt Nam sau bốn thập kỷ Đổi mới.',
+    // '\n' is a deliberate line break (rendered with white-space: pre-line).
+    vi: '20 nghệ sĩ, 40 tác phẩm hội họa và điêu khắc,\nmột góc nhìn về mỹ thuật Việt Nam sau bốn thập kỷ Đổi mới.',
     en: '20 artists and 40 works of painting and sculpture offer a view of Vietnamese art after four decades of Doi Moi.',
   },
   organisers: [

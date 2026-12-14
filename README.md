@@ -1,6 +1,6 @@
-# Mỹ thuật Việt Nam 40 năm Đổi mới / Vietnamese Fine Arts: 40 Years of Doi Moi
+# Mỹ thuật Việt Nam 40 năm Đổi mới / Vietnamese Fine Arts 40 Years of Doi Moi
 
-Website for the exhibition **Mỹ thuật Việt Nam 40 năm Đổi mới (1986-2026)** / **Vietnamese Fine Arts: 40 Years of Doi Moi (1986-2026)**. The exhibition shows 20 artists and 40 works of painting and sculpture at the Nanyang Academy of Fine Arts (NAFA), Singapore, from 21/12/2026 to 03/01/2027. It is organised by the Embassy of Vietnam in Singapore and the Ministry of Foreign Affairs of Vietnam.
+Website for the exhibition **Mỹ thuật Việt Nam 40 năm Đổi mới (1986-2026)** / **Vietnamese Fine Arts 40 Years of Doi Moi (1986-2026)**. The exhibition shows 20 artists and 40 works of painting and sculpture at the Nanyang Academy of Fine Arts (NAFA), Singapore, from 21/12/2026 to 03/01/2027. It is organised by the Embassy of Vietnam in Singapore and the Ministry of Foreign Affairs of Vietnam.
 
 The site is bilingual (Vietnamese by default, plus English) and is built as a static single-page app with Vite, React 19 and TypeScript. three.js (React Three Fiber) and GSAP are used for 3D and motion.
 

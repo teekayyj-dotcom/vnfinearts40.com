@@ -204,6 +204,7 @@
 
 .intro {
   max-width: 32rem;
+  white-space: pre-line; /* honours the line break written in the content */
   margin-block-start: var(--space-4);
   font-size: var(--text-base);
   color: var(--color-text-secondary);
@@ -219,6 +220,88 @@
 .phaseNote {
   font-size: var(--text-lg);
   color: var(--color-accent);
+}
+
+/* ---- Phones & tablets: fit one screen, no scrolling --------------------- */
+/*
+ * Everything stacks, so sizes and gaps follow the viewport height (svh = the height with the
+ * browser bars shown): the key visual is capped at ~30% of the screen and the type and
+ * spacing shrink on short phones. Desktop (≥ 1024px) is untouched.
+ */
+
+@media (max-width: 1023.98px) {
+  .header {
+    padding-block: var(--space-2) 0;
+  }
+
+  .main {
+    gap: clamp(var(--space-3), 2.6svh, var(--space-6));
+    padding-block: clamp(var(--space-1), 1.5svh, var(--space-4))
+      clamp(var(--space-3), 3svh, var(--space-6));
+  }
+
+  .media {
+    width: min(100%, calc(30svh * 794 / 525));
+  }
+
+  .status {
+    font-size: var(--text-xs);
+  }
+
+  .title {
+    margin-block-start: clamp(var(--space-2), 1.4svh, var(--space-4));
+    font-size: clamp(1.75rem, 4.4svh, 3.75rem);
+  }
+
+  .titleYears {
+    margin-block-start: var(--space-1);
+    font-size: var(--text-base);
+  }
+
+  .rule {
+    width: var(--space-7);
+    margin-block: clamp(var(--space-2), 2svh, var(--space-5));
+  }
+
+  .dates {
+    font-size: var(--text-base);
+  }
+
+  .venue {
+    font-size: var(--text-sm);
+  }
+
+  .intro {
+    margin-block-start: clamp(var(--space-2), 1.4svh, var(--space-4));
+    /* The longest deliberate line ("một góc nhìn về … Đổi mới.") is ~25.2em wide in SFU Bembo:
+       size the text so it fits the column on one line, between 12px and --text-sm. */
+    font-size: clamp(0.75rem, (100vw - 2 * var(--space-gutter)) / 25.5, var(--text-sm));
+    line-height: var(--leading-snug);
+  }
+
+  .countdownSlot {
+    margin-block-start: clamp(var(--space-3), 2.4svh, var(--space-6));
+    padding-block-start: clamp(var(--space-2), 2svh, var(--space-5));
+  }
+
+  .text {
+    --countdown-value-size: clamp(1.5rem, 4.2svh, 3.75rem);
+  }
+}
+
+/* Very short screens (e.g. iPhone SE 1st gen, 320×568): a smaller key visual and title. */
+@media (max-width: 1023.98px) and (max-height: 600px) {
+  .main {
+    padding-block-end: var(--space-2);
+  }
+
+  .media {
+    width: min(100%, calc(26svh * 794 / 525));
+  }
+
+  .title {
+    font-size: clamp(1.5rem, 4.4svh, 3.75rem);
+  }
 }
 
 /* ---- Wide: two columns -------------------------------------------------- */
