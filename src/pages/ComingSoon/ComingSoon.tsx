@@ -15,7 +15,6 @@ import styles from './ComingSoon.module.css'
 import { KeyVisual, type SceneStatus } from './KeyVisual'
 
 const UNITS: readonly CountdownUnit[] = ['days', 'hours', 'minutes', 'seconds']
-const otherLocale = (locale: Locale): Locale => (locale === 'vi' ? 'en' : 'vi')
 
 /** One sentence for screen readers, at minute precision so the live region speaks at most once a minute. */
 function describeCountdown(countdown: CountdownState, locale: Locale): string {
@@ -29,8 +28,9 @@ function describeCountdown(countdown: CountdownState, locale: Locale): string {
   return `${ui.countdown.openingIn[locale]} ${parts.join(', ')}`
 }
 
-// "Mỹ thuật Việt Nam: 40 năm Đổi mới (1986-2026)" → lead / main / years, as in the key visual.
-const TITLE_PATTERN = /^(.+?:)\s+(.+?)\s+(\(\d{4}-\d{4}\))$/
+// "Mỹ thuật Việt Nam 40 năm Đổi mới (1986-2026)" → lead / main / years, as in the key visual.
+// The break goes before "40"; an optional colon (the EN title keeps one) stays on the lead line.
+const TITLE_PATTERN = /^(.+?:?)\s+(40\s.+?)\s+(\(\d{4}-\d{4}\))$/
 
 /** Sets the title on deliberate lines; the text content (and accessible name) is unchanged. */
 function TitleLines({ text }: { text: string }) {
@@ -61,7 +61,6 @@ function DateRange({ locale }: { locale: Locale }) {
 
 export default function ComingSoon() {
   const { locale, setLocale } = useLocale()
-  const secondary = otherLocale(locale)
   const countdown = useCountdown(exhibition.openingDate, exhibition.closingDate)
 
   const reducedMotion = usePrefersReducedMotion()
@@ -174,9 +173,6 @@ export default function ComingSoon() {
           <h1 className={styles.title} data-intro="text" data-locale-fade>
             <TitleLines text={exhibition.title[locale]} />
           </h1>
-          <p className={styles.titleAlt} lang={secondary} data-intro="text" data-locale-fade>
-            {exhibition.title[secondary]}
-          </p>
           <span className={styles.rule} data-intro="text" aria-hidden="true" />
           <p className={styles.dates} data-intro="text" data-locale-fade>
             <DateRange locale={locale} />

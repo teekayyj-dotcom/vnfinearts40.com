@@ -25,7 +25,7 @@ export interface ExhibitionContent {
 
 export const exhibition = {
   title: {
-    vi: 'Mỹ thuật Việt Nam: 40 năm Đổi mới (1986-2026)',
+    vi: 'Mỹ thuật Việt Nam 40 năm Đổi mới (1986-2026)',
     en: 'Vietnamese Fine Arts: 40 Years of Doi Moi (1986-2026)',
   },
   dates: {

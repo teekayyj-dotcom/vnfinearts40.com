@@ -25,7 +25,7 @@ Requirements:
 
   export const exhibition = {
     title: {
-      vi: 'Mỹ thuật Việt Nam: 40 năm Đổi mới (1986-2026)',
+      vi: 'Mỹ thuật Việt Nam 40 năm Đổi mới (1986-2026)',
       en: 'Vietnamese Fine Arts: 40 Years of Doi Moi (1986-2026)',
     },
     dates: { vi: '21/12/2026 - 03/01/2027', en: '21 December 2026 - 3 January 2027' },

@@ -10,7 +10,8 @@ The designer delivers exports into `interface/`, with names from their tooling a
 | Source (`interface/`)           | What it is                                                                                                                                                                                     | Size             |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `Asset 1.png`                   | Organisers' header: state emblem with "The Embassy of the Socialist Republic of Viet Nam in the Republic of Singapore" and "Ministry of Foreign Affairs of the Socialist Republic of Viet Nam" | 524×70, 12 KB    |
-| `Asset 2.png`                   | Key visual: bronze-gradient "40" with a circular artwork collage and the bilingual title and "1986-2026" inside the circle                                                                     | 794×525, 372 KB  |
+| `Asset 3.1.png`                 | Key visual, layer 1: flat bronze (`#A58370`) "40" with a circular artwork collage; the centre of the ring is transparent. Replaced `Asset 2.png` (same composition with the title baked in)    | 794×525, 343 KB  |
+| `Asset 3.2.png`                 | Key visual, layer 2: bilingual title and "1986-2026" in gold, laid over the ring centre (532, 262)                                                                                             | 246×122, 17 KB   |
 | `Asset 3.png`                   | Vertical title strip (bilingual title + 1986-2026, rotated)                                                                                                                                    | 27×323, 8 KB     |
 | `Asset 4.png`, `Asset 5.png`    | Solid `#443B36` fills (strip and square)                                                                                                                                                       | —                |
 | `Links/Vùng cao.jpg`            | Artwork image, _Vùng cao_                                                                                                                                                                      | 1280×917, 452 KB |
@@ -31,7 +32,8 @@ Problems with using these files directly:
   | Production path                                    | From                            |
   | -------------------------------------------------- | ------------------------------- |
   | `src/assets/brand/organisers-header.png`           | `Asset 1.png`                   |
-  | `src/assets/brand/key-visual-40.png`               | `Asset 2.png`                   |
+  | `src/assets/brand/key-visual-40.png` / `.webp`     | `Asset 3.1.png`                 |
+  | `src/assets/brand/key-visual-title.png` / `.webp`  | `Asset 3.2.png`                 |
   | `src/assets/brand/vertical-title.png`              | `Asset 3.png`                   |
   | `src/assets/artworks/vung-cao.jpg`                 | `Links/Vùng cao.jpg`            |
   | `src/assets/fonts/sfu-bembo-medium.woff2` / `.ttf` | `Fonts/SFUBemboldMediumTTF.TTF` |

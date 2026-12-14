@@ -115,6 +115,20 @@
   height: auto;
 }
 
+/*
+ * Title block (Asset 3.2, 246×122) centred in the ring of Asset 3.1 (794×525).
+ * Ring centre measured from the asset: (532, 262). All values are % of the key-visual box,
+ * so the title scales with it at every size.
+ */
+.keyVisualTitle {
+  position: absolute;
+  left: calc((532 - 246 / 2) / 794 * 100%);
+  top: calc((262 - 122 / 2) / 525 * 100%);
+  width: calc(246 / 794 * 100%);
+  height: auto;
+  pointer-events: none;
+}
+
 /* Hide the static image only once the canvas has fully faded in over it. */
 .media[data-scene='shown'] .keyVisual {
   visibility: hidden;
@@ -165,13 +179,6 @@
   font-size: var(--text-lg);
   letter-spacing: var(--tracking-wide);
   color: var(--color-accent);
-}
-
-.titleAlt {
-  margin-block-start: var(--space-3);
-  font-size: var(--text-lg);
-  line-height: var(--leading-snug);
-  color: var(--color-text-secondary);
 }
 
 .rule {
@@ -259,7 +266,6 @@
     font-size: var(--text-4xl);
   }
 
-  .titleAlt,
   .dates {
     font-size: var(--text-xl);
   }
