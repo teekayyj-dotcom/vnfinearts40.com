@@ -1,0 +1,48 @@
+.countdown {
+  display: grid;
+  justify-items: var(--countdown-align, start); /* set by the parent: start | center */
+  gap: var(--space-3);
+}
+
+.heading {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.units {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  max-width: max(26rem, calc(var(--countdown-value-size, var(--text-3xl)) * 7));
+}
+
+.unit {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+}
+
+.unit + .unit {
+  border-inline-start: var(--border-hairline);
+}
+
+.value {
+  font-family: var(--font-serif);
+  font-weight: var(--font-weight-medium);
+  font-size: var(--countdown-value-size, var(--text-3xl));
+  line-height: 1;
+  color: var(--color-accent);
+  /* SFU Bembo's figures are already equal-width; this keeps fallbacks steady too. */
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.label {
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-text-secondary);
+}

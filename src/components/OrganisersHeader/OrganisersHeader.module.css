@@ -1,0 +1,4 @@
+.lockup {
+  width: clamp(17.5rem, 12rem + 18vw, 32.75rem); /* 280 → 524 px, the asset's native width */
+  height: auto;
+}

@@ -1,0 +1,24 @@
+/*
+ * SFU Bembo — the exhibition's display/text serif (from the designer's files).
+ * Covers the full Vietnamese character set, so use it for all VI text.
+ * woff2 converted from the original TTF with fontTools; TTF kept as fallback.
+ */
+@font-face {
+  font-family: 'SFU Bembo';
+  src:
+    url('../assets/fonts/sfu-bembo-medium.woff2') format('woff2'),
+    url('../assets/fonts/sfu-bembo-medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'SFU Bembo';
+  src:
+    url('../assets/fonts/sfu-bembo-bold.woff2') format('woff2'),
+    url('../assets/fonts/sfu-bembo-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
