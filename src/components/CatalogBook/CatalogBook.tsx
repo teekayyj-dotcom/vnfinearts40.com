@@ -6,10 +6,29 @@ import {
   useState,
   type AnimationEvent,
   type CSSProperties,
+  type ReactNode,
   type TouchEvent,
 } from 'react'
 import { useLocale } from '@/i18n'
-import { CATALOG_FRONT_COVER, CATALOG_PAGES, CATALOG_SPREADS } from './catalogData'
+import {
+  CATALOG_FRONT_COVER,
+  CATALOG_PAGES,
+  CATALOG_SPREADS,
+  SINGLE_PAGE_START_INDEX,
+  SINGLE_PAGES,
+} from './catalogData'
+import { decodeImages } from './decodeImages'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  ExitFullscreenIcon,
+  FullscreenIcon,
+  RestartIcon,
+  ZoomInIcon,
+} from './icons'
+import { LABELS, pageAlt } from './labels'
+import { PageViewer } from './PageViewer'
 import styles from './CatalogBook.module.css'
 
 type FlipDirection = 'next' | 'prev'
@@ -19,74 +38,30 @@ interface FlipState {
   frontSrc: string
   backSrc: string
   /**
-   * What the static pages under the turning leaf show while it moves (desktop only).
+   * What the static pages under the turning leaf show while it moves (spread mode).
    * The side the leaf has not reached yet keeps its old page until the leaf lands.
    */
   underLeft?: string
   underRight?: string
 }
 
-const LABELS = {
-  openHint: {
-    vi: 'Nhấn để mở sách',
-    en: 'Click to open catalog',
-  },
-  prev: {
-    vi: 'Trang trước',
-    en: 'Previous',
-  },
-  next: {
-    vi: 'Trang sau',
-    en: 'Next',
-  },
-  close: {
-    vi: 'Đóng sách',
-    en: 'Close book',
-  },
-  spreadOf: {
-    vi: 'Trang đôi',
-    en: 'Spread',
-  },
-  pageOf: {
-    vi: 'Trang',
-    en: 'Page',
-  },
-} as const
+/**
+ * One page at a time on phones and on portrait tablets, where a two-page spread
+ * would be too small to look at; spreads everywhere else.
+ */
+const SINGLE_PAGE_QUERY = '(max-width: 767px), (max-width: 1024px) and (orientation: portrait)'
 
-const MOBILE_BREAKPOINT_PX = 767
-
-function useIsMobile(breakpointPx = MOBILE_BREAKPOINT_PX): boolean {
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia(`(max-width: ${breakpointPx}px)`).matches
-      : false,
-  )
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
 
   useEffect(() => {
-    const mq = window.matchMedia(`(max-width: ${breakpointPx}px)`)
-    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches)
+    const mq = window.matchMedia(query)
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
-  }, [breakpointPx])
+  }, [query])
 
-  return isMobile
-}
-
-/**
- * Resolves once the images are decoded (or after maxWaitMs, so a slow network never
- * blocks a page turn). Starting the flip only then means the turning leaf has its
- * picture on the first frame instead of flashing blank while the page under it changes.
- */
-function decodeImages(srcs: readonly string[], maxWaitMs = 400): Promise<void> {
-  const decoded = Promise.all(
-    srcs.map((src) => {
-      const img = new Image()
-      img.src = src
-      return img.decode().catch(() => undefined)
-    }),
-  ).then(() => undefined)
-  const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, maxWaitMs))
-  return Promise.race([decoded, timeout])
+  return matches
 }
 
 /** Widest page-stack edge, in px, drawn in the board margin beside the pages. */
@@ -99,12 +74,45 @@ const FLIP_DURATION_MS = 700
  */
 const FLIP_EASING = 'cubic-bezier(0.3, 0.1, 0.25, 1)'
 
+interface IconButtonProps {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  className?: string
+  tabIndex?: number
+  children: ReactNode
+}
+
+function IconButton({ label, onClick, disabled, className, tabIndex, children }: IconButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`${styles.iconBtn} ${className ?? ''}`}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      tabIndex={tabIndex}
+    >
+      {children}
+    </button>
+  )
+}
+
 export function CatalogBook() {
   const { locale } = useLocale()
-  const isMobile = useIsMobile()
+  const singlePage = useMediaQuery(SINGLE_PAGE_QUERY)
   const [isOpen, setIsOpen] = useState(false)
+  /** Index into CATALOG_PAGES. In spread mode always even (the spread's left page). */
   const [pageIndex, setPageIndex] = useState(0)
   const [flip, setFlip] = useState<FlipState | null>(null)
+  /** Index into CATALOG_PAGES of the page open in the viewer, or null when closed. */
+  const [viewerPage, setViewerPage] = useState<number | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [canFullscreen] = useState(() => document.fullscreenEnabled)
+  const [showSwipeHint, setShowSwipeHint] = useState(false)
+  const swipeHintShown = useRef(false)
+  const wrapperRef = useRef<HTMLDivElement>(null)
   const touchStartX = useRef<number | null>(null)
   /** True from the moment a turn is requested until its animation ends. */
   const turningRef = useRef(false)
@@ -118,19 +126,17 @@ export function CatalogBook() {
   const totalSpreads = CATALOG_SPREADS.length
   const spreadIndex = Math.floor(pageIndex / 2)
   const currentSpread = CATALOG_SPREADS[spreadIndex]
-  const currentPage = CATALOG_PAGES[pageIndex]
+  /** Single-page mode skips page 1 (see SINGLE_PAGES). */
+  const singleIndex = Math.max(pageIndex, SINGLE_PAGE_START_INDEX)
+  const currentPage = CATALOG_PAGES[singleIndex]
 
-  // Preload adjacent pages so page turns are instantaneous
+  // Preload the pages around the current one so turns and the viewer start at once.
   useEffect(() => {
-    const indices = [pageIndex - 2, pageIndex - 1, pageIndex, pageIndex + 1, pageIndex + 2].filter(
-      (i) => i >= 0 && i < totalPages,
-    )
-    for (const i of indices) {
+    for (let i = pageIndex - 2; i <= pageIndex + 3; i++) {
       const page = CATALOG_PAGES[i]
-      if (!page) continue
-      void decodeImages([page.src], 5000)
+      if (page) void decodeImages([page.src], 5000)
     }
-  }, [pageIndex, totalPages])
+  }, [pageIndex])
 
   // The flip ends when its animation does, so the page swap lines up with the motion.
   const handleFlipEnd = useCallback((e: AnimationEvent<HTMLDivElement>) => {
@@ -141,16 +147,27 @@ export function CatalogBook() {
 
   const handleOpenBook = useCallback(() => {
     if (isOpen) return
+    setPageIndex(0)
     setIsOpen(true)
-  }, [isOpen])
+    if (singlePage && !swipeHintShown.current) {
+      swipeHintShown.current = true
+      setShowSwipeHint(true)
+    }
+  }, [isOpen, singlePage])
 
   const handleCloseBook = useCallback(() => {
-    if (!isOpen || flip) return
+    if (!isOpen || turningRef.current) return
     setPageIndex(0)
     setIsOpen(false)
-  }, [isOpen, flip])
+  }, [isOpen])
 
-  const turnDesktopSpread = useCallback(
+  /** Jumps without a page-turn animation (slider, "back to the start"). */
+  const jumpTo = useCallback((index: number) => {
+    if (turningRef.current) return
+    setPageIndex(index)
+  }, [])
+
+  const turnSpread = useCallback(
     (direction: FlipDirection) => {
       if (!isOpen || turningRef.current) return
       const targetSpreadIndex = direction === 'next' ? spreadIndex + 1 : spreadIndex - 1
@@ -180,11 +197,11 @@ export function CatalogBook() {
     [isOpen, spreadIndex, totalSpreads, currentSpread],
   )
 
-  const turnMobilePage = useCallback(
+  const turnSinglePage = useCallback(
     (direction: FlipDirection) => {
       if (!isOpen || turningRef.current) return
-      const targetIndex = direction === 'next' ? pageIndex + 1 : pageIndex - 1
-      if (targetIndex < 0 || targetIndex >= totalPages) return
+      const targetIndex = direction === 'next' ? singleIndex + 1 : singleIndex - 1
+      if (targetIndex < SINGLE_PAGE_START_INDEX || targetIndex >= totalPages) return
 
       const nextPage = CATALOG_PAGES[targetIndex]
       if (!currentPage || !nextPage) return
@@ -200,15 +217,54 @@ export function CatalogBook() {
         setPageIndex(targetIndex)
       })
     },
-    [isOpen, pageIndex, totalPages, currentPage],
+    [isOpen, singleIndex, totalPages, currentPage],
   )
 
-  const turn = isMobile ? turnMobilePage : turnDesktopSpread
+  const turn = singlePage ? turnSinglePage : turnSpread
+  const isAtStart = singlePage ? singleIndex <= SINGLE_PAGE_START_INDEX : spreadIndex === 0
+  const isAtEnd = singlePage ? singleIndex >= totalPages - 1 : spreadIndex >= totalSpreads - 1
 
-  // Desktop page turn. Keyframe offsets are fractions of the turn (0.5 = leaf upright),
-  // so the shading on the leaf and the shadow it casts stay in step with its angle.
+  /** Back from the first page closes the book, as it would in the hand. */
+  const goPrev = useCallback(() => {
+    if (isAtStart) handleCloseBook()
+    else turn('prev')
+  }, [isAtStart, handleCloseBook, turn])
+
+  /** Forward from the last page goes back to the start. */
+  const goNext = useCallback(() => {
+    if (isAtEnd) jumpTo(0)
+    else turn('next')
+  }, [isAtEnd, jumpTo, turn])
+
+  const openViewer = useCallback((index: number) => {
+    setViewerPage(Math.max(index, SINGLE_PAGE_START_INDEX))
+  }, [])
+
+  /** Leaves the book open where the reader stopped in the viewer. */
+  const closeViewer = useCallback(
+    (viewerIndex: number) => {
+      const index = viewerIndex + SINGLE_PAGE_START_INDEX
+      setViewerPage(null)
+      setPageIndex(singlePage ? index : index - (index % 2))
+    },
+    [singlePage],
+  )
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void wrapperRef.current?.requestFullscreen()
+  }, [])
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(document.fullscreenElement !== null)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  // Spread-mode page turn. Keyframe offsets are fractions of the turn (0.5 = leaf
+  // upright), so the shading on the leaf and the shadow it casts stay in step with it.
   useLayoutEffect(() => {
-    if (!flip || isMobile) return
+    if (!flip || singlePage) return
     const leaf = leafRef.current
     if (!leaf) return
 
@@ -267,12 +323,12 @@ export function CatalogBook() {
       leafAnim.cancel()
       for (const anim of others) anim?.cancel()
     }
-  }, [flip, isMobile])
+  }, [flip, singlePage])
 
-  // Switching between the phone and desktop layouts unmounts the turning leaf before
-  // its animation can finish, so drop any turn in progress when the layout changes.
+  // Switching between the single-page and spread layouts unmounts the turning leaf
+  // before its animation can finish, so drop any turn in progress when it changes.
   useEffect(() => {
-    const mq = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX}px)`)
+    const mq = window.matchMedia(SINGLE_PAGE_QUERY)
     const onChange = () => {
       turningRef.current = false
       setFlip(null)
@@ -281,16 +337,18 @@ export function CatalogBook() {
     return () => mq.removeEventListener('change', onChange)
   }, [])
 
+  // Arrow keys turn pages; Escape closes the book. The viewer has its own keys.
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || viewerPage !== null) return
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return
       if (e.key === 'ArrowRight') turn('next')
       else if (e.key === 'ArrowLeft') turn('prev')
       else if (e.key === 'Escape') handleCloseBook()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isOpen, turn, handleCloseBook])
+  }, [isOpen, viewerPage, turn, handleCloseBook])
 
   const handleTouchStart = (e: TouchEvent) => {
     // Only a one-finger touch can be a swipe; two fingers are a pinch-zoom.
@@ -312,8 +370,7 @@ export function CatalogBook() {
     const delta = endX - touchStartX.current
     touchStartX.current = null
     if (Math.abs(delta) < 40) return
-    if (delta < 0) turnMobilePage('next')
-    else turnMobilePage('prev')
+    turnSinglePage(delta < 0 ? 'next' : 'prev')
   }
 
   if (!currentSpread || !currentPage) return null
@@ -323,18 +380,23 @@ export function CatalogBook() {
   // side shows, including during the turn away from (or back to) the first spread.
   const shownLeftPage = flip?.underLeft ?? currentSpread.leftPage
   const hideCoverLeaf = isOpen && shownLeftPage !== firstSpread?.leftPage
-  const isAtStart = isMobile ? pageIndex === 0 : spreadIndex === 0
-  const isAtEnd = isMobile ? pageIndex >= totalPages - 1 : spreadIndex >= totalSpreads - 1
   // Page-stack edges at each outer edge: the left grows and the right shrinks as the
   // reader moves through the book.
   const readFraction = totalSpreads > 1 ? spreadIndex / (totalSpreads - 1) : 0
   const stackLeftPx = isOpen ? Math.round(STACK_MAX_PX * readFraction) : 0
   const stackRightPx = STACK_MAX_PX - stackLeftPx
+  const controlsTabIndex = isOpen ? 0 : -1
+  const prevLabel = isAtStart ? LABELS.close[locale] : LABELS.prev[locale]
+  const nextLabel = isAtEnd ? LABELS.restart[locale] : LABELS.next[locale]
+  const nextIcon = isAtEnd ? <RestartIcon /> : <ChevronRightIcon />
+  // The viewer opens on the left page of a spread, or the right one on the title
+  // spread, whose left half (page 1) the viewer leaves out.
+  const viewerStart = singlePage ? singleIndex : Math.max(pageIndex, SINGLE_PAGE_START_INDEX)
 
   return (
-    <div className={styles.wrapper}>
+    <div ref={wrapperRef} className={`${styles.wrapper} ${singlePage ? styles.wrapperSingle : ''}`}>
       <div className={styles.scene}>
-        {isMobile ? (
+        {singlePage ? (
           <div
             className={`${styles.mobileStage} ${
               isOpen ? styles.mobileStageOpen : styles.mobileStageClosed
@@ -357,7 +419,7 @@ export function CatalogBook() {
               >
                 <img
                   src={CATALOG_FRONT_COVER}
-                  alt="Mỹ thuật Việt Nam 40 năm Đổi mới"
+                  alt={LABELS.coverAlt[locale]}
                   className={styles.pageImage}
                 />
               </div>
@@ -371,20 +433,26 @@ export function CatalogBook() {
                 >
                   <img
                     src={currentPage.src}
-                    alt={`Page ${currentPage.number}`}
+                    alt={pageAlt(locale, currentPage.number)}
                     className={styles.pageImage}
                   />
                   <button
                     type="button"
                     className={styles.mobileTapZoneLeft}
-                    onClick={() => turnMobilePage('prev')}
+                    onClick={() => turnSinglePage('prev')}
                     disabled={isAtStart}
                     aria-label={LABELS.prev[locale]}
                   />
                   <button
                     type="button"
+                    className={styles.mobileTapZoneCenter}
+                    onClick={() => openViewer(singleIndex)}
+                    aria-label={LABELS.zoomPage[locale]}
+                  />
+                  <button
+                    type="button"
                     className={styles.mobileTapZoneRight}
-                    onClick={() => turnMobilePage('next')}
+                    onClick={() => turnSinglePage('next')}
                     disabled={isAtEnd}
                     aria-label={LABELS.next[locale]}
                   />
@@ -399,136 +467,187 @@ export function CatalogBook() {
                     <img src={flip.frontSrc} alt="" className={styles.pageImage} />
                   </div>
                 )}
+                {showSwipeHint && (
+                  <p
+                    className={styles.swipeHint}
+                    onAnimationEnd={() => setShowSwipeHint(false)}
+                    aria-hidden="true"
+                  >
+                    {LABELS.swipeHint[locale]}
+                  </p>
+                )}
               </div>
             )}
           </div>
         ) : (
-          <div
-            className={`${styles.bookStage} ${
-              isOpen ? styles.bookStageOpen : styles.bookStageClosed
-            }`}
-            style={
-              {
-                '--stack-left': `${stackLeftPx}px`,
-                '--stack-right': `${stackRightPx}px`,
-              } as CSSProperties
-            }
-          >
-            <div className={styles.bookShadow} />
-
-            {/* Left half: inside of the front cover once the book is open */}
-            <div className={styles.leftSide}>
-              <div className={styles.boardLeft} />
-              <div className={styles.stackEdgeLeft} />
-              <div
-                className={`${styles.page} ${styles.pageLeft}`}
-                onClick={() => turnDesktopSpread('prev')}
-                role="button"
-                tabIndex={isOpen ? 0 : -1}
-                aria-disabled={isAtStart}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') turnDesktopSpread('prev')
-                }}
-                aria-label={LABELS.prev[locale]}
-              >
-                <img
-                  src={shownLeftPage}
-                  alt={`Page ${currentSpread.leftNumber}`}
-                  className={styles.pageImage}
-                />
-              </div>
-            </div>
-
-            {/* Right half: back cover and page block; the whole book when closed */}
-            <div className={styles.rightSide}>
-              <div className={styles.boardRight} />
-              <div className={styles.stackEdgeRight} />
-              {/* Page-block faces that give the closed book its thickness */}
-              <div className={styles.foreEdge} />
-              <div className={styles.bottomEdge} />
-              <div
-                className={`${styles.page} ${styles.pageRight}`}
-                onClick={() => (isOpen ? turnDesktopSpread('next') : handleOpenBook())}
-                role="button"
-                tabIndex={isOpen ? 0 : -1}
-                aria-disabled={isOpen && isAtEnd}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    if (isOpen) turnDesktopSpread('next')
-                    else handleOpenBook()
-                  }
-                }}
-                aria-label={isOpen ? LABELS.next[locale] : LABELS.openHint[locale]}
-              >
-                <img
-                  src={flip?.underRight ?? currentSpread.rightPage}
-                  alt={`Page ${currentSpread.rightNumber}`}
-                  className={styles.pageImage}
-                />
-              </div>
-            </div>
-
-            {/* Front cover: swings from the right half over to the left */}
-            <div
-              className={`${styles.coverLeaf} ${isOpen ? styles.coverLeafOpen : ''} ${
-                hideCoverLeaf ? styles.coverLeafHidden : ''
-              }`}
-              onClick={handleOpenBook}
-              role={isOpen ? undefined : 'button'}
-              tabIndex={isOpen ? -1 : 0}
-              onKeyDown={(e) => {
-                if (!isOpen && (e.key === 'Enter' || e.key === ' ')) handleOpenBook()
-              }}
-              aria-label={isOpen ? undefined : LABELS.openHint[locale]}
+          <>
+            <IconButton
+              label={prevLabel}
+              onClick={goPrev}
+              tabIndex={controlsTabIndex}
+              className={`${styles.navArrow} ${styles.navPrev} ${isOpen ? styles.navVisible : ''}`}
             >
-              <div className={styles.coverFrontFace}>
-                <img
-                  src={CATALOG_FRONT_COVER}
-                  alt="Mỹ thuật Việt Nam 40 năm Đổi mới"
-                  className={styles.pageImage}
-                />
-              </div>
-              <div className={styles.coverInsideBoard} />
-              {firstSpread && (
-                <div className={styles.coverBackFace}>
+              <ChevronLeftIcon size={24} />
+            </IconButton>
+
+            <div
+              className={`${styles.bookStage} ${
+                isOpen ? styles.bookStageOpen : styles.bookStageClosed
+              }`}
+              style={
+                {
+                  '--stack-left': `${stackLeftPx}px`,
+                  '--stack-right': `${stackRightPx}px`,
+                } as CSSProperties
+              }
+            >
+              <div className={styles.bookShadow} />
+
+              {/* Left half: inside of the front cover once the book is open */}
+              <div className={styles.leftSide}>
+                <div className={styles.boardLeft} />
+                <div className={styles.stackEdgeLeft} />
+                <div
+                  className={`${styles.page} ${styles.pageLeft}`}
+                  onClick={() => turnSpread('prev')}
+                  role="button"
+                  tabIndex={controlsTabIndex}
+                  aria-disabled={isAtStart}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') turnSpread('prev')
+                  }}
+                  aria-label={LABELS.prev[locale]}
+                >
                   <img
-                    src={firstSpread.leftPage}
-                    alt={`Page ${firstSpread.leftNumber}`}
+                    src={shownLeftPage}
+                    alt={pageAlt(locale, currentSpread.leftNumber)}
                     className={styles.pageImage}
                   />
                 </div>
+                {/* Page 1 (left of the title spread) is not in the viewer */}
+                {spreadIndex > 0 && (
+                  <IconButton
+                    label={`${LABELS.zoomPage[locale]} ${currentSpread.leftNumber}`}
+                    onClick={() => openViewer(pageIndex)}
+                    tabIndex={controlsTabIndex}
+                    className={`${styles.pageZoom} ${styles.pageZoomLeft}`}
+                  >
+                    <ZoomInIcon size={18} />
+                  </IconButton>
+                )}
+              </div>
+
+              {/* Right half: back cover and page block; the whole book when closed */}
+              <div className={styles.rightSide}>
+                <div className={styles.boardRight} />
+                <div className={styles.stackEdgeRight} />
+                {/* Page-block faces that give the closed book its thickness */}
+                <div className={styles.foreEdge} />
+                <div className={styles.bottomEdge} />
+                <div
+                  className={`${styles.page} ${styles.pageRight}`}
+                  onClick={() => (isOpen ? turnSpread('next') : handleOpenBook())}
+                  role="button"
+                  tabIndex={controlsTabIndex}
+                  aria-disabled={isOpen && isAtEnd}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      if (isOpen) turnSpread('next')
+                      else handleOpenBook()
+                    }
+                  }}
+                  aria-label={isOpen ? LABELS.next[locale] : LABELS.openHint[locale]}
+                >
+                  <img
+                    src={flip?.underRight ?? currentSpread.rightPage}
+                    alt={pageAlt(locale, currentSpread.rightNumber)}
+                    className={styles.pageImage}
+                  />
+                </div>
+                <IconButton
+                  label={`${LABELS.zoomPage[locale]} ${currentSpread.rightNumber}`}
+                  onClick={() => openViewer(pageIndex + 1)}
+                  tabIndex={controlsTabIndex}
+                  className={`${styles.pageZoom} ${styles.pageZoomRight}`}
+                >
+                  <ZoomInIcon size={18} />
+                </IconButton>
+              </div>
+
+              {/* Front cover: swings from the right half over to the left */}
+              <div
+                className={`${styles.coverLeaf} ${isOpen ? styles.coverLeafOpen : ''} ${
+                  hideCoverLeaf ? styles.coverLeafHidden : ''
+                }`}
+                onClick={handleOpenBook}
+                role={isOpen ? undefined : 'button'}
+                tabIndex={isOpen ? -1 : 0}
+                onKeyDown={(e) => {
+                  if (!isOpen && (e.key === 'Enter' || e.key === ' ')) handleOpenBook()
+                }}
+                aria-label={isOpen ? undefined : LABELS.openHint[locale]}
+              >
+                <div className={styles.coverFrontFace}>
+                  <img
+                    src={CATALOG_FRONT_COVER}
+                    alt={LABELS.coverAlt[locale]}
+                    className={styles.pageImage}
+                  />
+                </div>
+                <div className={styles.coverInsideBoard} />
+                {firstSpread && (
+                  <div className={styles.coverBackFace}>
+                    <img
+                      src={firstSpread.leftPage}
+                      alt={pageAlt(locale, firstSpread.leftNumber)}
+                      className={styles.pageImage}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Animated 3D page-turn leaf, driven by the Web Animations effect above */}
+              {flip && (
+                <>
+                  <div ref={castLeftRef} className={`${styles.flipCast} ${styles.flipCastLeft}`} />
+                  <div
+                    ref={castRightRef}
+                    className={`${styles.flipCast} ${styles.flipCastRight}`}
+                  />
+                  <div
+                    ref={leafRef}
+                    className={styles.flipLeaf}
+                    style={{
+                      transform: `translate3d(0, 0, 5px) rotateY(${
+                        flip.direction === 'next' ? 0 : -180
+                      }deg)`,
+                    }}
+                  >
+                    <div className={`${styles.flipFace} ${styles.flipFaceFront}`}>
+                      <img src={flip.frontSrc} alt="" className={styles.pageImage} />
+                      <span ref={frontShadeRef} className={styles.flipShade} />
+                    </div>
+                    <div className={`${styles.flipFace} ${styles.flipFaceBack}`}>
+                      <img src={flip.backSrc} alt="" className={styles.pageImage} />
+                      <span
+                        ref={backShadeRef}
+                        className={`${styles.flipShade} ${styles.flipShadeBack}`}
+                      />
+                    </div>
+                  </div>
+                </>
               )}
             </div>
 
-            {/* Animated 3D page-turn leaf, driven by the Web Animations effect above */}
-            {flip && (
-              <>
-                <div ref={castLeftRef} className={`${styles.flipCast} ${styles.flipCastLeft}`} />
-                <div ref={castRightRef} className={`${styles.flipCast} ${styles.flipCastRight}`} />
-                <div
-                  ref={leafRef}
-                  className={styles.flipLeaf}
-                  style={{
-                    transform: `translate3d(0, 0, 5px) rotateY(${
-                      flip.direction === 'next' ? 0 : -180
-                    }deg)`,
-                  }}
-                >
-                  <div className={`${styles.flipFace} ${styles.flipFaceFront}`}>
-                    <img src={flip.frontSrc} alt="" className={styles.pageImage} />
-                    <span ref={frontShadeRef} className={styles.flipShade} />
-                  </div>
-                  <div className={`${styles.flipFace} ${styles.flipFaceBack}`}>
-                    <img src={flip.backSrc} alt="" className={styles.pageImage} />
-                    <span
-                      ref={backShadeRef}
-                      className={`${styles.flipShade} ${styles.flipShadeBack}`}
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+            <IconButton
+              label={nextLabel}
+              onClick={goNext}
+              tabIndex={controlsTabIndex}
+              className={`${styles.navArrow} ${styles.navNext} ${isOpen ? styles.navVisible : ''}`}
+            >
+              {isAtEnd ? <RestartIcon size={22} /> : <ChevronRightIcon size={24} />}
+            </IconButton>
+          </>
         )}
       </div>
 
@@ -540,38 +659,69 @@ export function CatalogBook() {
         >
           {LABELS.openHint[locale]}
         </p>
-        <div className={`${styles.controls} ${isOpen ? styles.controlsVisible : ''}`}>
-          <button
-            type="button"
-            className={styles.controlBtn}
-            onClick={() => turn('prev')}
-            disabled={!isOpen || isAtStart || flip !== null}
-          >
-            ← {LABELS.prev[locale]}
-          </button>
-          <span className={styles.pageCounter}>
-            {isMobile
-              ? `${LABELS.pageOf[locale]} ${currentPage.number} / ${totalPages}`
-              : `${LABELS.spreadOf[locale]} ${currentSpread.index} / ${totalSpreads}`}
-          </span>
-          <button
-            type="button"
-            className={styles.controlBtn}
-            onClick={() => turn('next')}
-            disabled={!isOpen || isAtEnd || flip !== null}
-          >
-            {LABELS.next[locale]} →
-          </button>
-          <button
-            type="button"
-            className={styles.controlBtn}
-            onClick={handleCloseBook}
-            disabled={!isOpen || flip !== null}
-          >
-            {LABELS.close[locale]}
-          </button>
+        <div className={`${styles.toolbar} ${isOpen ? styles.toolbarVisible : ''}`} inert={!isOpen}>
+          {singlePage ? (
+            <>
+              <IconButton label={prevLabel} onClick={goPrev}>
+                <ChevronLeftIcon />
+              </IconButton>
+              <p className={styles.counter} aria-live="polite">
+                <span className="visually-hidden">{LABELS.page[locale]} </span>
+                {singleIndex} / {SINGLE_PAGES.length}
+              </p>
+              <IconButton label={nextLabel} onClick={goNext}>
+                {nextIcon}
+              </IconButton>
+            </>
+          ) : (
+            <label className={styles.scrubber}>
+              <span className={styles.counter} aria-live="polite">
+                <span className="visually-hidden">{LABELS.spread[locale]} </span>
+                {spreadIndex + 1} / {totalSpreads}
+              </span>
+              <input
+                type="range"
+                className={styles.slider}
+                min={1}
+                max={totalSpreads}
+                value={spreadIndex + 1}
+                onChange={(e) => jumpTo((Number(e.target.value) - 1) * 2)}
+                aria-label={LABELS.goToSpread[locale]}
+                style={
+                  {
+                    '--progress': `${(spreadIndex / (totalSpreads - 1)) * 100}%`,
+                  } as CSSProperties
+                }
+              />
+            </label>
+          )}
+          <span className={styles.toolbarDivider} aria-hidden="true" />
+          <IconButton label={LABELS.zoomPage[locale]} onClick={() => openViewer(viewerStart)}>
+            <ZoomInIcon />
+          </IconButton>
+          {canFullscreen && (
+            <IconButton
+              label={isFullscreen ? LABELS.exitFullscreen[locale] : LABELS.fullscreen[locale]}
+              onClick={toggleFullscreen}
+            >
+              {isFullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
+            </IconButton>
+          )}
+          <IconButton label={LABELS.close[locale]} onClick={handleCloseBook}>
+            <CloseIcon />
+          </IconButton>
         </div>
       </div>
+
+      {viewerPage !== null && (
+        <PageViewer
+          pages={SINGLE_PAGES}
+          index={viewerPage - SINGLE_PAGE_START_INDEX}
+          onIndexChange={(i) => setViewerPage(i + SINGLE_PAGE_START_INDEX)}
+          onClose={closeViewer}
+          locale={locale}
+        />
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 export interface CatalogSpread {
-  /** 1-based spread index (1..25) */
+  /** 1-based spread index (1..24) */
   index: number
   /** Left page image URL */
   leftPage: string
@@ -11,7 +11,7 @@ export interface CatalogSpread {
 }
 
 export interface CatalogPage {
-  /** 1-based page number (1..50) */
+  /** 1-based page number (1..48) */
   number: number
   src: string
 }
@@ -19,7 +19,9 @@ export interface CatalogPage {
 export const CATALOG_FRONT_COVER = '/catalog/cover-front.webp'
 export const CATALOG_BACK_COVER = '/catalog/cover-back.webp'
 
-const TOTAL_SPREADS = 25
+// The printed file has 25 spreads, but the last (pages 49-50) is blank, so the
+// reader ends on the colophon spread (pages 47-48).
+const TOTAL_SPREADS = 24
 const TOTAL_PAGES = TOTAL_SPREADS * 2
 
 function padPage(num: number): string {
@@ -51,3 +53,10 @@ export const CATALOG_SPREADS: readonly CatalogSpread[] = Array.from(
     }
   },
 )
+
+/**
+ * Pages shown one at a time (phones, portrait tablets, the page viewer). Page 1 is
+ * left out: it is the left half of the title spread and alone shows only half of "40".
+ */
+export const SINGLE_PAGE_START_INDEX = 1
+export const SINGLE_PAGES: readonly CatalogPage[] = CATALOG_PAGES.slice(SINGLE_PAGE_START_INDEX)

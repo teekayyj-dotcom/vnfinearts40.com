@@ -6,6 +6,8 @@
  */
 .wrapper {
   --book-reserve: 240px;
+  /* Spread is 2:1, so the width is capped at twice the height that is left over. */
+  --book-w: min(76vw, 1080px, max((100svh - var(--book-reserve)) * 2, 480px));
   /* Book palette. Board colour is sampled from the cover artwork's background. */
   --board: #3b332c;
   --board-edge: #4a4038;
@@ -51,8 +53,7 @@
 
   position: relative;
   display: flex;
-  /* Spread is 2:1, so the width is capped at twice the height that is left over. */
-  width: min(76vw, 1080px, max((100svh - var(--book-reserve)) * 2, 480px));
+  width: var(--book-w);
   aspect-ratio: 2 / 1;
   transform-style: preserve-3d;
   will-change: transform;
@@ -490,11 +491,14 @@
   transition-delay: 300ms;
 }
 
-.controls {
+.toolbar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-hairline);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-ink) 60%, transparent);
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
@@ -503,57 +507,195 @@
     transform 400ms ease 350ms;
 }
 
-.controlsVisible {
+.toolbarVisible {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
 }
 
-.controlBtn {
+.iconBtn {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-hairline);
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--color-ink) 75%, transparent);
+  background: transparent;
   color: var(--color-paper);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
   cursor: pointer;
   transition:
     border-color 200ms ease,
     background-color 200ms ease,
-    color 200ms ease;
+    color 200ms ease,
+    opacity 300ms ease;
 }
 
-.controlBtn:hover:not(:disabled) {
-  border-color: var(--color-gold);
+.iconBtn:hover:not(:disabled) {
   color: var(--color-gold);
+  background: color-mix(in srgb, var(--color-paper) 8%, transparent);
 }
 
-.controlBtn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+.iconBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
-.pageCounter {
+.counter {
+  min-width: 4.5em;
+  margin: 0;
   font-family: var(--font-serif);
   font-size: var(--text-sm);
-  color: var(--color-cream);
-  min-width: 90px;
+  font-variant-numeric: tabular-nums;
   text-align: center;
+  color: var(--color-cream);
+}
+
+/* Spread counter + slider to jump through the book. */
+.scrubber {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) 0 var(--space-2);
+}
+
+.slider {
+  width: clamp(120px, 18vw, 260px);
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(
+    to right,
+    var(--color-gold) var(--progress),
+    color-mix(in srgb, var(--color-cream) 25%, transparent) var(--progress)
+  );
+}
+
+.slider::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(
+    to right,
+    var(--color-gold) var(--progress),
+    color-mix(in srgb, var(--color-cream) 25%, transparent) var(--progress)
+  );
+}
+
+.slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border: 2px solid var(--color-ink-deep);
+  border-radius: 50%;
+  background: var(--color-gold);
+  appearance: none;
+}
+
+.slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-ink-deep);
+  border-radius: 50%;
+  background: var(--color-gold);
+}
+
+.toolbarDivider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-1);
+  background: color-mix(in srgb, var(--color-cream) 25%, transparent);
+}
+
+/* Round arrows either side of the open book (spread mode). */
+.navArrow {
+  position: absolute;
+  top: 50%;
+  z-index: var(--z-content);
+  width: 52px;
+  height: 52px;
+  border-color: var(--color-border);
+  background: color-mix(in srgb, var(--color-ink) 70%, transparent);
+  opacity: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.navPrev {
+  left: max(var(--space-3), calc(50% - var(--book-w) / 2 - 76px));
+}
+
+.navNext {
+  right: max(var(--space-3), calc(50% - var(--book-w) / 2 - 76px));
+}
+
+.navVisible {
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 600ms;
+}
+
+.navArrow:hover {
+  border-color: var(--color-gold);
+}
+
+/* Magnifier at each page's top outer corner, shown while hovering that half. */
+.pageZoom {
+  position: absolute;
+  top: calc(var(--inset) + 10px);
+  width: 36px;
+  height: 36px;
+  border-color: color-mix(in srgb, var(--color-ink) 20%, transparent);
+  background: color-mix(in srgb, var(--color-ink-deep) 72%, transparent);
+  opacity: 0;
+  /* Above the pages (2px), below the turning leaf (5px). */
+  transform: translate3d(0, 0, 4px);
+}
+
+.pageZoomLeft {
+  left: calc(var(--inset) + 10px);
+}
+
+.pageZoomRight {
+  right: calc(var(--inset) + 10px);
+}
+
+.bookStageOpen .leftSide:hover .pageZoom,
+.bookStageOpen .rightSide:hover .pageZoom,
+.pageZoom:focus-visible {
+  opacity: 1;
+}
+
+.bookStageClosed .pageZoom {
+  visibility: hidden;
+}
+
+/* Full screen: no page header above, so the book can use more of the height. */
+.wrapper:fullscreen {
+  --book-reserve: 150px;
+
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    color-mix(in srgb, var(--color-ink) 45%, var(--color-ink-deep)) 0%,
+    var(--color-ink-deep) 75%
+  );
 }
 
 /* ==========================================================================
-   MOBILE SINGLE-PAGE ZOOMED VIEW (<= 767px)
+   SINGLE-PAGE VIEW (phones and portrait tablets, see SINGLE_PAGE_QUERY)
    ========================================================================== */
 .mobileStage {
   position: relative;
-  width: min(92vw, 460px, max(100svh - var(--book-reserve), 240px));
+  width: min(92vw, 720px, max(100svh - var(--book-reserve), 240px));
   aspect-ratio: 1 / 1;
   transform-style: preserve-3d;
   will-change: transform;
@@ -561,7 +703,7 @@
 }
 
 .mobileStageClosed {
-  width: min(84vw, 400px, max(100svh - var(--book-reserve), 240px));
+  width: min(84vw, 640px, max(100svh - var(--book-reserve), 240px));
   transform: translate3d(0, 0, -40px) rotateX(14deg) rotateZ(-4deg);
   cursor: pointer;
 }
@@ -645,11 +787,12 @@
 }
 
 .mobileTapZoneLeft,
+.mobileTapZoneCenter,
 .mobileTapZoneRight {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 35%;
+  width: 30%;
   z-index: 5;
   background: transparent;
   border: 0;
@@ -663,6 +806,44 @@
 
 .mobileTapZoneRight {
   right: 0;
+}
+
+.mobileTapZoneCenter {
+  left: 30%;
+  width: 40%;
+  cursor: zoom-in;
+}
+
+/* One-time hint over the page after the book first opens on a phone. */
+.swipeHint {
+  position: absolute;
+  bottom: var(--space-4);
+  left: 50%;
+  z-index: 6;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+  background: rgba(20, 16, 13, 0.72);
+  color: var(--color-cream);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: swipeHint 4.5s ease forwards;
+}
+
+@keyframes swipeHint {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .mobileFlipSheet {
@@ -712,15 +893,15 @@
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
 @media (max-width: 991px) {
-  .bookStage {
-    width: min(78vw, max((100svh - var(--book-reserve)) * 2, 480px));
+  .wrapper {
+    --book-w: min(78vw, max((100svh - var(--book-reserve)) * 2, 480px));
   }
 }
 
 @media (max-width: 767px) {
   .wrapper {
-    /* Taller header (title wraps) and two rows of controls on phones. */
-    --book-reserve: 300px;
+    /* Taller header on phones (title and subtitle wrap to two lines each). */
+    --book-reserve: 260px;
 
     padding: var(--space-3) var(--space-3) var(--space-5);
   }
@@ -730,12 +911,8 @@
   .footer {
     margin-top: var(--space-4);
   }
-  .controls {
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-  .controlBtn {
-    padding: var(--space-2) var(--space-3);
+  .counter {
+    min-width: 3.8em;
   }
 }
 
@@ -743,7 +920,8 @@
   .bookStage,
   .bookShadow,
   .coverLeaf,
-  .controls,
+  .toolbar,
+  .navArrow,
   .stackEdgeLeft,
   .stackEdgeRight,
   .pageLeft::before,
