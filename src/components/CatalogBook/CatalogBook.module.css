@@ -1,0 +1,623 @@
+/*
+ * The book fills whatever height the page header leaves (the wrapper is a flex child
+ * of the page's <main>), so the whole reader fits one screen without scrolling.
+ * --book-reserve is the vertical space taken by everything that is not the book:
+ * page header, wrapper/scene padding and the controls row.
+ */
+.wrapper {
+  --book-reserve: 240px;
+
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: var(--space-4) var(--space-4) var(--space-5);
+  overflow: hidden;
+  user-select: none;
+}
+
+.scene {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: var(--space-4) 0;
+  perspective: 3000px;
+  perspective-origin: 50% 48%;
+}
+
+/* ==========================================================================
+   UNIFIED 3D BOOK STAGE
+   ========================================================================== */
+.bookStage {
+  position: relative;
+  display: flex;
+  /* Spread is 2:1, so the width is capped at twice the height that is left over. */
+  width: min(76vw, 1080px, max((100svh - var(--book-reserve)) * 2, 480px));
+  aspect-ratio: 2 / 1;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 950ms cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+
+.bookStageClosed {
+  transform: translate3d(-25%, 0px, -60px) rotateX(18deg) rotateY(0deg) rotateZ(-6deg);
+  cursor: pointer;
+}
+
+.bookStageClosed:hover {
+  transform: translate3d(-25%, -4px, -35px) rotateX(12deg) rotateY(-2deg) rotateZ(-2deg);
+}
+
+.bookStageOpen {
+  transform: translate3d(0px, 0px, 0px) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+}
+
+/* Smooth ambient shadow underneath the book */
+.bookShadow {
+  position: absolute;
+  inset: 4% 2% -4%;
+  border-radius: 12px;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.25) 55%,
+    transparent 78%
+  );
+  filter: blur(18px);
+  transform: translate3d(0, 12px, -20px);
+  pointer-events: none;
+  transition:
+    opacity 950ms cubic-bezier(0.25, 0.9, 0.3, 1),
+    transform 950ms cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+
+.bookStageClosed .bookShadow {
+  opacity: 0.85;
+  transform: translate3d(25%, 18px, -24px) scaleX(0.5);
+}
+
+/* ==========================================================================
+   LEFT & RIGHT SIDES (Clean straight corners, no center crease)
+   ========================================================================== */
+.leftSide,
+.rightSide {
+  position: relative;
+  display: flex;
+  width: 50%;
+  transform-style: preserve-3d;
+}
+
+.leftSide {
+  transition: opacity 550ms cubic-bezier(0.25, 0.9, 0.3, 1) 220ms;
+}
+
+.bookStageClosed .leftSide {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease 0s;
+}
+
+.bookCoverLeft {
+  flex: 1;
+  border-radius: 6px 0 0 6px;
+  background-color: #2e1800;
+  box-shadow:
+    inset 3px -3px 6px rgba(99, 86, 72, 0.45),
+    0 12px 28px rgba(0, 0, 0, 0.32);
+  transform: translate3d(0px, 0px, -1px);
+}
+
+.bookCoverRight {
+  flex: 1;
+  border-radius: 0 6px 6px 0;
+  background-color: #2e1800;
+  box-shadow:
+    inset -3px -3px 6px rgba(99, 86, 72, 0.45),
+    0 12px 28px rgba(0, 0, 0, 0.32);
+  transform: translate3d(0px, 0px, -1px);
+}
+
+/* Right-side 3D page block edge visible when closed */
+.rightPagesEdge {
+  position: absolute;
+  top: 8px;
+  right: 4px;
+  bottom: 8px;
+  width: 24px;
+  transform-origin: 100% 50%;
+  transform: rotateY(90deg);
+  background: repeating-linear-gradient(90deg, #f6f3ee 0px, #f6f3ee 2px, #dcd4c8 2px, #dcd4c8 3px);
+  pointer-events: none;
+  transition: opacity 300ms ease;
+}
+
+.bookStageOpen .rightPagesEdge {
+  opacity: 0;
+}
+
+/* Lightweight stacked paper layers for physical depth without GPU lag */
+.layerStack {
+  position: absolute;
+  inset: 10px 0 10px 8px;
+  border-radius: 2px 0 0 2px;
+  background-color: #f3efe9;
+  box-shadow: -3px 3px 0 #e3ddd4;
+  transform: translate3d(0px, 0px, 10px);
+  pointer-events: none;
+}
+
+.layerStackRight {
+  inset: 10px 8px 10px 0;
+  border-radius: 0 2px 2px 0;
+  box-shadow: 3px 3px 0 #e3ddd4;
+}
+
+/* Top interactive page layer */
+.layerText {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  margin: 10px 0px 10px 8px;
+  transform: translate3d(0px, 0px, 22px);
+  transform-style: preserve-3d;
+}
+
+.layerTextRight {
+  margin: 10px 8px 10px 0px;
+}
+
+.pageLeft2 {
+  position: relative;
+  flex: 1;
+  border-radius: 2px 0 0 2px;
+  background-color: #fff;
+  backface-visibility: hidden;
+  transform: rotateY(0deg);
+  transform-origin: 100% 50%;
+  transition: transform 450ms cubic-bezier(0.25, 0.9, 0.3, 1);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pageRight2 {
+  position: relative;
+  flex: 1;
+  border-radius: 0 2px 2px 0;
+  background-color: #fff;
+  backface-visibility: hidden;
+  transform: rotateY(0deg);
+  transform-origin: 0% 50%;
+  transition: transform 450ms cubic-bezier(0.25, 0.9, 0.3, 1);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pageImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   FRONT COVER SWING LEAF (Single continuous 0deg -> -180deg opening)
+   ========================================================================== */
+.coverLeaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 50%;
+  transform-origin: 0% 50%;
+  transform-style: preserve-3d;
+  transform: translate3d(0, 0, 24px) rotateY(0deg);
+  transition: transform 950ms cubic-bezier(0.25, 0.9, 0.3, 1);
+  z-index: 30;
+  will-change: transform;
+}
+
+.coverLeafOpen {
+  transform: translate3d(0, 0, 24px) rotateY(-180deg);
+  pointer-events: none;
+}
+
+/* visibility, not opacity: opacity below 1 flattens a preserve-3d element, which
+   briefly shows the cover's front face over the left page. */
+.coverLeafHidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.coverFrontFace {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px 6px 6px 2px;
+  background-color: #2e1800;
+  box-shadow: inset -3px -3px 8px rgba(99, 86, 72, 0.35);
+  backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.coverBackFace {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  right: 8px;
+  background-color: #fff;
+  border-radius: 2px 0 0 2px;
+  backface-visibility: hidden;
+  transform: rotateY(180deg);
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   3D PAGE-FLIPPING LEAF
+   ========================================================================== */
+.flipLeaf {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 50%;
+  width: calc(50% - 8px);
+  transform-origin: 0% 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 20;
+  will-change: transform;
+}
+
+.flipFace {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  background-color: #fff;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+
+.flipFaceBack {
+  transform: rotateY(180deg);
+}
+
+/* Shading on each face of the turning leaf, darkest at the spine. Its opacity is
+   animated from CatalogBook.tsx in step with the leaf's angle. */
+.flipShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.18) 35%,
+    rgba(0, 0, 0, 0.06) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The back face is mirrored, so its spine edge is on its right. */
+.flipShadeBack {
+  background: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.18) 35%,
+    rgba(0, 0, 0, 0.06) 100%
+  );
+}
+
+/* Shadow the leaf casts on the page beneath it: above the pages (22px), below the
+   leaf (26px). */
+.flipCast {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  width: calc(50% - 8px);
+  opacity: 0;
+  transform: translate3d(0, 0, 23px);
+  pointer-events: none;
+}
+
+.flipCastLeft {
+  left: 8px;
+  background: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.4) 0%,
+    rgba(0, 0, 0, 0.12) 30%,
+    transparent 70%
+  );
+}
+
+.flipCastRight {
+  left: 50%;
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.4) 0%,
+    rgba(0, 0, 0, 0.12) 30%,
+    transparent 70%
+  );
+}
+
+/* ==========================================================================
+   CONTROLS BAR
+   ========================================================================== */
+/* Footer holds the open hint and the controls in the same slot, so opening the
+   book swaps one for the other without moving the book. */
+.footer {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-5);
+  z-index: var(--z-content);
+}
+
+.openHint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--color-cream);
+  opacity: 0;
+  transition: opacity 250ms ease;
+  pointer-events: none;
+}
+
+.openHintVisible {
+  opacity: 0.85;
+  transition-delay: 300ms;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition:
+    opacity 400ms ease 350ms,
+    transform 400ms ease 350ms;
+}
+
+.controlsVisible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.controlBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-hairline);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-ink) 75%, transparent);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+.controlBtn:hover:not(:disabled) {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+}
+
+.controlBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.pageCounter {
+  font-family: var(--font-serif);
+  font-size: var(--text-sm);
+  color: var(--color-cream);
+  min-width: 90px;
+  text-align: center;
+}
+
+/* ==========================================================================
+   MOBILE SINGLE-PAGE ZOOMED VIEW (<= 767px)
+   ========================================================================== */
+.mobileStage {
+  position: relative;
+  width: min(92vw, 460px, max(100svh - var(--book-reserve), 240px));
+  aspect-ratio: 1 / 1;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 850ms cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+
+.mobileStageClosed {
+  width: min(84vw, 400px, max(100svh - var(--book-reserve), 240px));
+  transform: translate3d(0, 0, -40px) rotateX(14deg) rotateZ(-4deg);
+  cursor: pointer;
+}
+
+.mobileStageOpen {
+  transform: translate3d(0, 0, 0) rotateX(0deg) rotateZ(0deg);
+}
+
+.mobileBookShadow {
+  position: absolute;
+  inset: 4% 3% -4%;
+  border-radius: 10px;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.22) 58%,
+    transparent 80%
+  );
+  filter: blur(16px);
+  transform: translate3d(0, 12px, -20px);
+  pointer-events: none;
+}
+
+.mobileCover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px 8px 8px 4px;
+  background-color: #2e1800;
+  box-shadow:
+    inset -3px -3px 8px rgba(99, 86, 72, 0.35),
+    0 16px 36px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  transform: translate3d(0, 0, 12px);
+}
+
+.mobilePageFrame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  border-radius: 6px;
+  background-color: #2e1800;
+  box-shadow:
+    inset -2px -2px 6px rgba(99, 86, 72, 0.4),
+    0 14px 32px rgba(0, 0, 0, 0.4);
+  transform-style: preserve-3d;
+}
+
+.mobilePageSheet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px;
+  background-color: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+
+.mobileTapZoneLeft,
+.mobileTapZoneRight {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  z-index: 5;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.mobileTapZoneLeft {
+  left: 0;
+}
+
+.mobileTapZoneRight {
+  right: 0;
+}
+
+.mobileFlipSheet {
+  position: absolute;
+  inset: 6px;
+  border-radius: 2px;
+  background-color: #fff;
+  transform-origin: 0% 50%;
+  backface-visibility: hidden;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.mobileFlipNext {
+  animation: mobileTurnNext 420ms cubic-bezier(0.25, 0.9, 0.3, 1) forwards;
+}
+
+.mobileFlipPrev {
+  animation: mobileTurnPrev 420ms cubic-bezier(0.25, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes mobileTurnNext {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 16px) rotateY(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 16px) rotateY(-55deg);
+  }
+}
+
+@keyframes mobileTurnPrev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 16px) rotateY(-55deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 16px) rotateY(0deg);
+  }
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+@media (max-width: 991px) {
+  .bookStage {
+    width: min(78vw, max((100svh - var(--book-reserve)) * 2, 480px));
+  }
+}
+
+@media (max-width: 767px) {
+  .wrapper {
+    /* Taller header (title wraps) and two rows of controls on phones. */
+    --book-reserve: 300px;
+
+    padding: var(--space-3) var(--space-3) var(--space-5);
+  }
+  .scene {
+    padding: var(--space-2) 0;
+  }
+  .footer {
+    margin-top: var(--space-4);
+  }
+  .controls {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .controlBtn {
+    padding: var(--space-2) var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookStage,
+  .bookShadow,
+  .coverLeaf,
+  .leftSide,
+  .controls,
+  .pageLeft2,
+  .pageRight2 {
+    transition: none;
+    animation: none;
+  }
+  /* Near-instant rather than none, so animationend still fires and ends the flip. */
+  .mobileFlipNext,
+  .mobileFlipPrev {
+    animation-duration: 1ms;
+  }
+}
