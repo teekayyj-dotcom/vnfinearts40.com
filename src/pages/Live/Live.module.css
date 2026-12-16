@@ -34,6 +34,29 @@
   letter-spacing: var(--tracking-wide);
 }
 
+/*
+ * Phones: "Mỹ thuật Việt Nam" on its own line, "40 năm Đổi mới (1986-2026)" below.
+ * The locale switch is pinned beside the short first line so the rest of the
+ * title and the subtitle get the full width.
+ */
+@media (max-width: 767px) {
+  .header {
+    position: relative;
+    display: block;
+  }
+
+  .titleLead {
+    display: block;
+  }
+
+  .localeSlot {
+    position: absolute;
+    /* The switch's 44px tap target, centred on the first title line. */
+    top: var(--space-1);
+    right: var(--space-gutter);
+  }
+}
+
 .subtitle {
   margin: 0;
   font-family: var(--font-sans);

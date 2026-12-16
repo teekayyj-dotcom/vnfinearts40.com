@@ -59,14 +59,16 @@
   transition: transform 800ms cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 
-/* Closed: lying at an angle so the fore-edge and bottom edge show. */
+/* Closed: lying at an angle so the fore-edge and bottom edge show. The angle brings
+   the top-right corner toward the viewer, so the book is pushed back (smaller) and
+   down a little to keep that corner inside the wrapper, which clips. */
 .bookStageClosed {
-  transform: translate3d(-25%, 0, -60px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
+  transform: translate3d(-25%, 5%, -420px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
   cursor: pointer;
 }
 
 .bookStageClosed:hover {
-  transform: translate3d(-25%, -6px, -36px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
+  transform: translate3d(-25%, calc(5% - 6px), -396px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
 }
 
 .bookStageOpen {
