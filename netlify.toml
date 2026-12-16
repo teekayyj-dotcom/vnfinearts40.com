@@ -1,0 +1,16 @@
+# Netlify build settings. Values here override the ones in the Netlify UI.
+# Site mode per deploy context (ADR 0007):
+#   - production (main → vnfinearts40.com): Coming Soon
+#   - branch deploys (e.g. dev → dev--<site>.netlify.app) and deploy previews: full site
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[context.production.environment]
+  VITE_SITE_MODE = "coming-soon"
+
+[context.branch-deploy.environment]
+  VITE_SITE_MODE = "live"
+
+[context.deploy-preview.environment]
+  VITE_SITE_MODE = "live"
