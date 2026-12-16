@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type AnimationEvent,
+  type CSSProperties,
   type TouchEvent,
 } from 'react'
 import { useLocale } from '@/i18n'
@@ -87,6 +88,9 @@ function decodeImages(srcs: readonly string[], maxWaitMs = 400): Promise<void> {
   const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, maxWaitMs))
   return Promise.race([decoded, timeout])
 }
+
+/** Widest page-stack edge, in px, drawn in the board margin beside the pages. */
+const STACK_MAX_PX = 6
 
 const FLIP_DURATION_MS = 700
 /**
@@ -218,8 +222,8 @@ export function CatalogBook() {
     const [fromDeg, toDeg] = isNext ? [0, -180] : [-180, 0]
     const leafAnim = leaf.animate(
       [
-        { transform: `translate3d(0, 0, 26px) rotateY(${fromDeg}deg)` },
-        { transform: `translate3d(0, 0, 26px) rotateY(${toDeg}deg)` },
+        { transform: `translate3d(0, 0, 5px) rotateY(${fromDeg}deg)` },
+        { transform: `translate3d(0, 0, 5px) rotateY(${toDeg}deg)` },
       ],
       timing,
     )
@@ -321,6 +325,11 @@ export function CatalogBook() {
   const hideCoverLeaf = isOpen && shownLeftPage !== firstSpread?.leftPage
   const isAtStart = isMobile ? pageIndex === 0 : spreadIndex === 0
   const isAtEnd = isMobile ? pageIndex >= totalPages - 1 : spreadIndex >= totalSpreads - 1
+  // Page-stack edges at each outer edge: the left grows and the right shrinks as the
+  // reader moves through the book.
+  const readFraction = totalSpreads > 1 ? spreadIndex / (totalSpreads - 1) : 0
+  const stackLeftPx = isOpen ? Math.round(STACK_MAX_PX * readFraction) : 0
+  const stackRightPx = STACK_MAX_PX - stackLeftPx
 
   return (
     <div className={styles.wrapper}>
@@ -354,7 +363,12 @@ export function CatalogBook() {
               </div>
             ) : (
               <div className={styles.mobilePageFrame}>
-                <div className={styles.mobilePageSheet}>
+                <div
+                  className={`${styles.mobilePageSheet} ${
+                    // Odd pages sit left of the spine in the printed spread.
+                    currentPage.number % 2 === 1 ? styles.spineRight : styles.spineLeft
+                  }`}
+                >
                   <img
                     src={currentPage.src}
                     alt={`Page ${currentPage.number}`}
@@ -393,62 +407,68 @@ export function CatalogBook() {
             className={`${styles.bookStage} ${
               isOpen ? styles.bookStageOpen : styles.bookStageClosed
             }`}
+            style={
+              {
+                '--stack-left': `${stackLeftPx}px`,
+                '--stack-right': `${stackRightPx}px`,
+              } as CSSProperties
+            }
           >
             <div className={styles.bookShadow} />
 
-            {/* Left Side */}
+            {/* Left half: inside of the front cover once the book is open */}
             <div className={styles.leftSide}>
-              <div className={styles.bookCoverLeft} />
-              <div className={styles.layerStack} />
-              <div className={styles.layerText}>
-                <div
-                  className={styles.pageLeft2}
-                  onClick={() => turnDesktopSpread('prev')}
-                  role="button"
-                  tabIndex={isOpen ? 0 : -1}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') turnDesktopSpread('prev')
-                  }}
-                  aria-label={LABELS.prev[locale]}
-                >
-                  <img
-                    src={shownLeftPage}
-                    alt={`Page ${currentSpread.leftNumber}`}
-                    className={styles.pageImage}
-                  />
-                </div>
+              <div className={styles.boardLeft} />
+              <div className={styles.stackEdgeLeft} />
+              <div
+                className={`${styles.page} ${styles.pageLeft}`}
+                onClick={() => turnDesktopSpread('prev')}
+                role="button"
+                tabIndex={isOpen ? 0 : -1}
+                aria-disabled={isAtStart}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') turnDesktopSpread('prev')
+                }}
+                aria-label={LABELS.prev[locale]}
+              >
+                <img
+                  src={shownLeftPage}
+                  alt={`Page ${currentSpread.leftNumber}`}
+                  className={styles.pageImage}
+                />
               </div>
             </div>
 
-            {/* Right Side */}
+            {/* Right half: back cover and page block; the whole book when closed */}
             <div className={styles.rightSide}>
-              <div className={styles.bookCoverRight} />
-              <div className={styles.rightPagesEdge} />
-              <div className={`${styles.layerStack} ${styles.layerStackRight}`} />
-              <div className={`${styles.layerText} ${styles.layerTextRight}`}>
-                <div
-                  className={styles.pageRight2}
-                  onClick={() => (isOpen ? turnDesktopSpread('next') : handleOpenBook())}
-                  role="button"
-                  tabIndex={isOpen ? 0 : -1}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      if (isOpen) turnDesktopSpread('next')
-                      else handleOpenBook()
-                    }
-                  }}
-                  aria-label={isOpen ? LABELS.next[locale] : LABELS.openHint[locale]}
-                >
-                  <img
-                    src={flip?.underRight ?? currentSpread.rightPage}
-                    alt={`Page ${currentSpread.rightNumber}`}
-                    className={styles.pageImage}
-                  />
-                </div>
+              <div className={styles.boardRight} />
+              <div className={styles.stackEdgeRight} />
+              {/* Page-block faces that give the closed book its thickness */}
+              <div className={styles.foreEdge} />
+              <div className={styles.bottomEdge} />
+              <div
+                className={`${styles.page} ${styles.pageRight}`}
+                onClick={() => (isOpen ? turnDesktopSpread('next') : handleOpenBook())}
+                role="button"
+                tabIndex={isOpen ? 0 : -1}
+                aria-disabled={isOpen && isAtEnd}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    if (isOpen) turnDesktopSpread('next')
+                    else handleOpenBook()
+                  }
+                }}
+                aria-label={isOpen ? LABELS.next[locale] : LABELS.openHint[locale]}
+              >
+                <img
+                  src={flip?.underRight ?? currentSpread.rightPage}
+                  alt={`Page ${currentSpread.rightNumber}`}
+                  className={styles.pageImage}
+                />
               </div>
             </div>
 
-            {/* Continuous Front Cover Swing Leaf */}
+            {/* Front cover: swings from the right half over to the left */}
             <div
               className={`${styles.coverLeaf} ${isOpen ? styles.coverLeafOpen : ''} ${
                 hideCoverLeaf ? styles.coverLeafHidden : ''
@@ -468,6 +488,7 @@ export function CatalogBook() {
                   className={styles.pageImage}
                 />
               </div>
+              <div className={styles.coverInsideBoard} />
               {firstSpread && (
                 <div className={styles.coverBackFace}>
                   <img
@@ -488,12 +509,12 @@ export function CatalogBook() {
                   ref={leafRef}
                   className={styles.flipLeaf}
                   style={{
-                    transform: `translate3d(0, 0, 26px) rotateY(${
+                    transform: `translate3d(0, 0, 5px) rotateY(${
                       flip.direction === 'next' ? 0 : -180
                     }deg)`,
                   }}
                 >
-                  <div className={styles.flipFace}>
+                  <div className={`${styles.flipFace} ${styles.flipFaceFront}`}>
                     <img src={flip.frontSrc} alt="" className={styles.pageImage} />
                     <span ref={frontShadeRef} className={styles.flipShade} />
                   </div>

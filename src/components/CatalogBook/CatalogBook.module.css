@@ -6,6 +6,10 @@
  */
 .wrapper {
   --book-reserve: 240px;
+  /* Book palette. Board colour is sampled from the cover artwork's background. */
+  --board: #3b332c;
+  --board-edge: #4a4038;
+  --paper: #fffdfa;
 
   position: relative;
   display: flex;
@@ -31,9 +35,20 @@
 }
 
 /* ==========================================================================
-   UNIFIED 3D BOOK STAGE
+   BOOK STAGE
+   The stage is the open spread (2:1). Closed, only its right half is the book.
+   Depth inside the stage (open): boards 0, stack edges 1px, pages 2px, cast
+   shadow 3px, open cover 4px, turning leaf 5px. Kept within a few px so the
+   perspective does not enlarge the pages over the board margin.
    ========================================================================== */
 .bookStage {
+  /* Board margin around the pages (top, bottom and outer edge). */
+  --inset: 10px;
+  /* Thickness of the closed page block. */
+  --thick: 18px;
+  /* 3px period: 1px lines alias into dashes once the edge is foreshortened. */
+  --paper-lines: repeating-linear-gradient(90deg, #f6f1ea 0 2px, #ddd5c9 2px 3px);
+
   position: relative;
   display: flex;
   /* Spread is 2:1, so the width is capped at twice the height that is left over. */
@@ -41,23 +56,24 @@
   aspect-ratio: 2 / 1;
   transform-style: preserve-3d;
   will-change: transform;
-  transition: transform 950ms cubic-bezier(0.25, 0.9, 0.3, 1);
+  transition: transform 800ms cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 
+/* Closed: lying at an angle so the fore-edge and bottom edge show. */
 .bookStageClosed {
-  transform: translate3d(-25%, 0px, -60px) rotateX(18deg) rotateY(0deg) rotateZ(-6deg);
+  transform: translate3d(-25%, 0, -60px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
   cursor: pointer;
 }
 
 .bookStageClosed:hover {
-  transform: translate3d(-25%, -4px, -35px) rotateX(12deg) rotateY(-2deg) rotateZ(-2deg);
+  transform: translate3d(-25%, -6px, -36px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
 }
 
 .bookStageOpen {
-  transform: translate3d(0px, 0px, 0px) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
 }
 
-/* Smooth ambient shadow underneath the book */
+/* Soft ambient shadow underneath the book */
 .bookShadow {
   position: absolute;
   inset: 4% 2% -4%;
@@ -71,130 +87,171 @@
   filter: blur(18px);
   transform: translate3d(0, 12px, -20px);
   pointer-events: none;
-  transition:
-    opacity 950ms cubic-bezier(0.25, 0.9, 0.3, 1),
-    transform 950ms cubic-bezier(0.25, 0.9, 0.3, 1);
+  transition: transform 800ms cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 
 .bookStageClosed .bookShadow {
-  opacity: 0.85;
-  transform: translate3d(25%, 18px, -24px) scaleX(0.5);
+  transform: translate3d(25%, 22px, -24px) scaleX(0.52);
 }
 
 /* ==========================================================================
-   LEFT & RIGHT SIDES (Clean straight corners, no center crease)
+   HALVES, BOARDS AND PAGES
    ========================================================================== */
 .leftSide,
 .rightSide {
   position: relative;
-  display: flex;
   width: 50%;
   transform-style: preserve-3d;
 }
 
+/* The left half is the inside of the front cover, so it only exists once the
+   cover has landed there (delay = cover delay + duration). Closing hides it at once. */
 .leftSide {
-  transition: opacity 550ms cubic-bezier(0.25, 0.9, 0.3, 1) 220ms;
+  visibility: hidden;
 }
 
-.bookStageClosed .leftSide {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 220ms ease 0s;
+.bookStageOpen .leftSide {
+  visibility: visible;
+  transition: visibility 0s linear 1150ms;
 }
 
-.bookCoverLeft {
-  flex: 1;
-  border-radius: 6px 0 0 6px;
-  background-color: #2e1800;
-  box-shadow:
-    inset 3px -3px 6px rgba(99, 86, 72, 0.45),
-    0 12px 28px rgba(0, 0, 0, 0.32);
-  transform: translate3d(0px, 0px, -1px);
-}
-
-.bookCoverRight {
-  flex: 1;
-  border-radius: 0 6px 6px 0;
-  background-color: #2e1800;
-  box-shadow:
-    inset -3px -3px 6px rgba(99, 86, 72, 0.45),
-    0 12px 28px rgba(0, 0, 0, 0.32);
-  transform: translate3d(0px, 0px, -1px);
-}
-
-/* Right-side 3D page block edge visible when closed */
-.rightPagesEdge {
-  position: absolute;
-  top: 8px;
-  right: 4px;
-  bottom: 8px;
-  width: 24px;
-  transform-origin: 100% 50%;
-  transform: rotateY(90deg);
-  background: repeating-linear-gradient(90deg, #f6f3ee 0px, #f6f3ee 2px, #dcd4c8 2px, #dcd4c8 3px);
-  pointer-events: none;
-  transition: opacity 300ms ease;
-}
-
-.bookStageOpen .rightPagesEdge {
-  opacity: 0;
-}
-
-/* Lightweight stacked paper layers for physical depth without GPU lag */
-.layerStack {
-  position: absolute;
-  inset: 10px 0 10px 8px;
-  border-radius: 2px 0 0 2px;
-  background-color: #f3efe9;
-  box-shadow: -3px 3px 0 #e3ddd4;
-  transform: translate3d(0px, 0px, 10px);
-  pointer-events: none;
-}
-
-.layerStackRight {
-  inset: 10px 8px 10px 0;
-  border-radius: 0 2px 2px 0;
-  box-shadow: 3px 3px 0 #e3ddd4;
-}
-
-/* Top interactive page layer */
-.layerText {
+.boardLeft,
+.boardRight {
   position: absolute;
   inset: 0;
-  display: flex;
-  margin: 10px 0px 10px 8px;
-  transform: translate3d(0px, 0px, 22px);
-  transform-style: preserve-3d;
+  background-color: var(--board);
+  box-shadow:
+    inset 0 0 0 1px var(--board-edge),
+    0 14px 30px rgba(0, 0, 0, 0.35);
 }
 
-.layerTextRight {
-  margin: 10px 8px 10px 0px;
+.boardLeft {
+  border-radius: 5px 0 0 5px;
+  /* Darker toward the spine, where the board bends into the hinge. */
+  background-image: linear-gradient(to left, rgba(0, 0, 0, 0.28), transparent 3%);
 }
 
-.pageLeft2 {
-  position: relative;
-  flex: 1;
+.boardRight {
+  border-radius: 0 5px 5px 0;
+  background-image: linear-gradient(to right, rgba(0, 0, 0, 0.28), transparent 3%);
+}
+
+/* Page-stack edges in the board margin. Widths come from --stack-left/right,
+   set from reading progress in CatalogBook.tsx. */
+.stackEdgeLeft,
+.stackEdgeRight {
+  position: absolute;
+  top: calc(var(--inset) + 1px);
+  bottom: calc(var(--inset) - 1px);
+  background: var(--paper-lines);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: translate3d(0, 0, 1px);
+  pointer-events: none;
+  transition: width 400ms ease;
+}
+
+.stackEdgeLeft {
+  left: calc(var(--inset) - var(--stack-left));
+  width: var(--stack-left);
   border-radius: 2px 0 0 2px;
-  background-color: #fff;
-  backface-visibility: hidden;
-  transform: rotateY(0deg);
-  transform-origin: 100% 50%;
-  transition: transform 450ms cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+
+.stackEdgeRight {
+  right: calc(var(--inset) - var(--stack-right));
+  width: var(--stack-right);
+  border-radius: 0 2px 2px 0;
+}
+
+.bookStageClosed .stackEdgeLeft,
+.bookStageClosed .stackEdgeRight {
+  visibility: hidden;
+}
+
+.page {
+  position: absolute;
+  top: var(--inset);
+  bottom: var(--inset);
   overflow: hidden;
+  background-color: var(--paper);
+  transform: translate3d(0, 0, 2px);
   cursor: pointer;
 }
 
-.pageRight2 {
-  position: relative;
-  flex: 1;
+.pageLeft {
+  left: var(--inset);
+  right: 0;
+  border-radius: 2px 0 0 2px;
+}
+
+.pageRight {
+  left: 0;
+  right: var(--inset);
   border-radius: 0 2px 2px 0;
-  background-color: #fff;
-  backface-visibility: hidden;
-  transform: rotateY(0deg);
-  transform-origin: 0% 50%;
-  transition: transform 450ms cubic-bezier(0.25, 0.9, 0.3, 1);
-  overflow: hidden;
-  cursor: pointer;
+}
+
+.page[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* Gutter: a soft shadow where the page curves into the binding. */
+.pageLeft::after,
+.coverBackFace::after,
+.flipFaceBack::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.16) 0%,
+    rgba(0, 0, 0, 0.06) 2.5%,
+    transparent 7%
+  );
+  pointer-events: none;
+}
+
+.pageRight::after,
+.flipFaceFront::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.16) 0%,
+    rgba(0, 0, 0, 0.06) 2.5%,
+    transparent 7%
+  );
+  pointer-events: none;
+}
+
+/* Page-corner curl on hover: says "click to turn" without any chrome. */
+.pageLeft::before,
+.pageRight::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  z-index: 1;
+  width: 0;
+  height: 0;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.18);
+  transition:
+    width 220ms ease,
+    height 220ms ease;
+  pointer-events: none;
+}
+
+.pageRight::before {
+  right: 0;
+  background: linear-gradient(135deg, #fbf8f3 0%, #e2dbd0 48%, #c9c0b3 50%, #efebe5 50%);
+}
+
+.pageLeft::before {
+  left: 0;
+  background: linear-gradient(225deg, #fbf8f3 0%, #e2dbd0 48%, #c9c0b3 50%, #efebe5 50%);
+}
+
+.bookStageOpen .page:not([aria-disabled='true']):hover::before {
+  width: 28px;
+  height: 28px;
 }
 
 .pageImage {
@@ -205,8 +262,47 @@
   pointer-events: none;
 }
 
+/* Closed page block: fore-edge (right) and bottom faces, standing up from the back
+   board to the front cover. Nearly flush with the boards: any overhang of the front
+   cover hides the edge at this viewing angle. */
+.foreEdge,
+.bottomEdge {
+  position: absolute;
+  backface-visibility: hidden;
+  pointer-events: none;
+}
+
+.foreEdge {
+  top: 2px;
+  right: 1px;
+  bottom: 1px;
+  width: var(--thick);
+  background: var(--paper-lines);
+  transform-origin: 100% 50%;
+  transform: rotateY(90deg);
+}
+
+.bottomEdge {
+  left: 0;
+  right: 1px;
+  bottom: 1px;
+  height: var(--thick);
+  background: repeating-linear-gradient(180deg, #f6f1ea 0 2px, #d6cdc0 2px 3px);
+  transform-origin: 50% 100%;
+  transform: rotateX(-90deg);
+}
+
+/* Open, the block is no longer one piece: hide it as the cover starts to swing. */
+.bookStageOpen .foreEdge,
+.bookStageOpen .bottomEdge {
+  visibility: hidden;
+  transition: visibility 0s linear 400ms;
+}
+
 /* ==========================================================================
-   FRONT COVER SWING LEAF (Single continuous 0deg -> -180deg opening)
+   FRONT COVER
+   One leaf hinged at the spine: closed it lies on the page block (z = --thick),
+   open it lies over the left half. Opening waits for the book to straighten.
    ========================================================================== */
 .coverLeaf {
   position: absolute;
@@ -216,14 +312,15 @@
   width: 50%;
   transform-origin: 0% 50%;
   transform-style: preserve-3d;
-  transform: translate3d(0, 0, 24px) rotateY(0deg);
-  transition: transform 950ms cubic-bezier(0.25, 0.9, 0.3, 1);
+  transform: translate3d(0, 0, var(--thick)) rotateY(0deg);
+  transition: transform 900ms cubic-bezier(0.45, 0.05, 0.25, 1);
   z-index: 30;
   will-change: transform;
 }
 
 .coverLeafOpen {
-  transform: translate3d(0, 0, 24px) rotateY(-180deg);
+  transform: translate3d(0, 0, 4px) rotateY(-180deg);
+  transition-delay: 250ms;
   pointer-events: none;
 }
 
@@ -237,35 +334,48 @@
 .coverFrontFace {
   position: absolute;
   inset: 0;
-  border-radius: 2px 6px 6px 2px;
-  background-color: #2e1800;
-  box-shadow: inset -3px -3px 8px rgba(99, 86, 72, 0.35);
+  border-radius: 2px 5px 5px 2px;
+  background-color: var(--board);
+  box-shadow: inset 0 0 0 1px var(--board-edge);
   backface-visibility: hidden;
   overflow: hidden;
 }
 
-.coverBackFace {
+/* Inside of the cover board, seen once it has swung over. */
+.coverInsideBoard {
   position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 0;
-  right: 8px;
-  background-color: #fff;
-  border-radius: 2px 0 0 2px;
+  inset: 0;
+  border-radius: 5px 2px 2px 5px;
+  background-color: var(--board);
+  background-image: linear-gradient(to left, rgba(0, 0, 0, 0.28), transparent 3%);
+  box-shadow: inset 0 0 0 1px var(--board-edge);
   backface-visibility: hidden;
   transform: rotateY(180deg);
+}
+
+/* Page 1, pasted on the inside of the cover. */
+.coverBackFace {
+  position: absolute;
+  top: var(--inset);
+  bottom: var(--inset);
+  left: 0;
+  right: var(--inset);
+  background-color: var(--paper);
+  border-radius: 2px 0 0 2px;
+  backface-visibility: hidden;
+  transform: rotateY(180deg) translateZ(1px);
   overflow: hidden;
 }
 
 /* ==========================================================================
-   3D PAGE-FLIPPING LEAF
+   TURNING LEAF
    ========================================================================== */
 .flipLeaf {
   position: absolute;
-  top: 10px;
-  bottom: 10px;
+  top: var(--inset);
+  bottom: var(--inset);
   left: 50%;
-  width: calc(50% - 8px);
+  width: calc(50% - var(--inset));
   transform-origin: 0% 50%;
   transform-style: preserve-3d;
   pointer-events: none;
@@ -277,7 +387,7 @@
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
-  background-color: #fff;
+  background-color: var(--paper);
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.22);
   overflow: hidden;
 }
@@ -291,6 +401,7 @@
 .flipShade {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: linear-gradient(
     to right,
     rgba(0, 0, 0, 0.55) 0%,
@@ -311,20 +422,19 @@
   );
 }
 
-/* Shadow the leaf casts on the page beneath it: above the pages (22px), below the
-   leaf (26px). */
+/* Shadow the leaf casts on the page beneath it: above the pages, below the leaf. */
 .flipCast {
   position: absolute;
-  top: 10px;
-  bottom: 10px;
-  width: calc(50% - 8px);
+  top: var(--inset);
+  bottom: var(--inset);
+  width: calc(50% - var(--inset));
   opacity: 0;
-  transform: translate3d(0, 0, 23px);
+  transform: translate3d(0, 0, 3px);
   pointer-events: none;
 }
 
 .flipCastLeft {
-  left: 8px;
+  left: var(--inset);
   background: linear-gradient(
     to left,
     rgba(0, 0, 0, 0.4) 0%,
@@ -477,11 +587,17 @@
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 4px 8px 8px 4px;
-  background-color: #2e1800;
+  border-radius: 3px 6px 6px 3px;
+  background-color: var(--board);
+  /* Page edges peeking out at the fore-edge and bottom, then the back board. */
   box-shadow:
-    inset -3px -3px 8px rgba(99, 86, 72, 0.35),
-    0 16px 36px rgba(0, 0, 0, 0.45);
+    1px 1px 0 #f4efe7,
+    2px 2px 0 #d8cfc2,
+    3px 3px 0 #f4efe7,
+    4px 4px 0 #d8cfc2,
+    5px 5px 0 #f4efe7,
+    7px 7px 0 var(--board),
+    0 18px 36px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   transform: translate3d(0, 0, 12px);
 }
@@ -491,10 +607,10 @@
   width: 100%;
   height: 100%;
   padding: 6px;
-  border-radius: 6px;
-  background-color: #2e1800;
+  border-radius: 5px;
+  background-color: var(--board);
   box-shadow:
-    inset -2px -2px 6px rgba(99, 86, 72, 0.4),
+    inset 0 0 0 1px var(--board-edge),
     0 14px 32px rgba(0, 0, 0, 0.4);
   transform-style: preserve-3d;
 }
@@ -504,9 +620,26 @@
   width: 100%;
   height: 100%;
   border-radius: 2px;
-  background-color: #fff;
+  background-color: var(--paper);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
   overflow: hidden;
+}
+
+/* Spine shade on the binding side of the single page. */
+.spineLeft::after,
+.spineRight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.spineLeft::after {
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.14), transparent 6%);
+}
+
+.spineRight::after {
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.14), transparent 6%);
 }
 
 .mobileTapZoneLeft,
@@ -534,7 +667,7 @@
   position: absolute;
   inset: 6px;
   border-radius: 2px;
-  background-color: #fff;
+  background-color: var(--paper);
   transform-origin: 0% 50%;
   backface-visibility: hidden;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
@@ -608,10 +741,11 @@
   .bookStage,
   .bookShadow,
   .coverLeaf,
-  .leftSide,
   .controls,
-  .pageLeft2,
-  .pageRight2 {
+  .stackEdgeLeft,
+  .stackEdgeRight,
+  .pageLeft::before,
+  .pageRight::before {
     transition: none;
     animation: none;
   }
