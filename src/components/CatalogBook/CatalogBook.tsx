@@ -66,6 +66,13 @@ function useMediaQuery(query: string): boolean {
 /** Widest page-stack edge, in px, drawn in the board margin beside the pages. */
 const STACK_MAX_PX = 6
 
+/**
+ * The controls bar under the book (slider, zoom, full screen, close) is hidden for
+ * now so the book can take the whole height. Set to true to bring it back; the
+ * arrows, page clicks, keys and swipe still turn pages, and Esc closes the book.
+ */
+const SHOW_TOOLBAR = false
+
 const FLIP_DURATION_MS = 700
 /**
  * One easing for the whole turn (Web Animations applies it to the whole effect, not per
@@ -439,9 +446,8 @@ export function CatalogBook() {
                   <button
                     type="button"
                     className={styles.mobileTapZoneLeft}
-                    onClick={() => turnSinglePage('prev')}
-                    disabled={isAtStart}
-                    aria-label={LABELS.prev[locale]}
+                    onClick={goPrev}
+                    aria-label={prevLabel}
                   />
                   <button
                     type="button"
@@ -659,58 +665,63 @@ export function CatalogBook() {
         >
           {LABELS.openHint[locale]}
         </p>
-        <div className={`${styles.toolbar} ${isOpen ? styles.toolbarVisible : ''}`} inert={!isOpen}>
-          {singlePage ? (
-            <>
-              <IconButton label={prevLabel} onClick={goPrev}>
-                <ChevronLeftIcon />
-              </IconButton>
-              <p className={styles.counter} aria-live="polite">
-                <span className="visually-hidden">{LABELS.page[locale]} </span>
-                {singleIndex} / {SINGLE_PAGES.length}
-              </p>
-              <IconButton label={nextLabel} onClick={goNext}>
-                <ChevronRightIcon />
-              </IconButton>
-            </>
-          ) : (
-            <label className={styles.scrubber}>
-              <span className={styles.counter} aria-live="polite">
-                <span className="visually-hidden">{LABELS.spread[locale]} </span>
-                {spreadIndex + 1} / {totalSpreads}
-              </span>
-              <input
-                type="range"
-                className={styles.slider}
-                min={1}
-                max={totalSpreads}
-                value={spreadIndex + 1}
-                onChange={(e) => jumpTo((Number(e.target.value) - 1) * 2)}
-                aria-label={LABELS.goToSpread[locale]}
-                style={
-                  {
-                    '--progress': `${(spreadIndex / (totalSpreads - 1)) * 100}%`,
-                  } as CSSProperties
-                }
-              />
-            </label>
-          )}
-          <span className={styles.toolbarDivider} aria-hidden="true" />
-          <IconButton label={LABELS.zoomPage[locale]} onClick={() => openViewer(viewerStart)}>
-            <ZoomInIcon />
-          </IconButton>
-          {canFullscreen && (
-            <IconButton
-              label={isFullscreen ? LABELS.exitFullscreen[locale] : LABELS.fullscreen[locale]}
-              onClick={toggleFullscreen}
-            >
-              {isFullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
+        {SHOW_TOOLBAR && (
+          <div
+            className={`${styles.toolbar} ${isOpen ? styles.toolbarVisible : ''}`}
+            inert={!isOpen}
+          >
+            {singlePage ? (
+              <>
+                <IconButton label={prevLabel} onClick={goPrev}>
+                  <ChevronLeftIcon />
+                </IconButton>
+                <p className={styles.counter} aria-live="polite">
+                  <span className="visually-hidden">{LABELS.page[locale]} </span>
+                  {singleIndex} / {SINGLE_PAGES.length}
+                </p>
+                <IconButton label={nextLabel} onClick={goNext}>
+                  <ChevronRightIcon />
+                </IconButton>
+              </>
+            ) : (
+              <label className={styles.scrubber}>
+                <span className={styles.counter} aria-live="polite">
+                  <span className="visually-hidden">{LABELS.spread[locale]} </span>
+                  {spreadIndex + 1} / {totalSpreads}
+                </span>
+                <input
+                  type="range"
+                  className={styles.slider}
+                  min={1}
+                  max={totalSpreads}
+                  value={spreadIndex + 1}
+                  onChange={(e) => jumpTo((Number(e.target.value) - 1) * 2)}
+                  aria-label={LABELS.goToSpread[locale]}
+                  style={
+                    {
+                      '--progress': `${(spreadIndex / (totalSpreads - 1)) * 100}%`,
+                    } as CSSProperties
+                  }
+                />
+              </label>
+            )}
+            <span className={styles.toolbarDivider} aria-hidden="true" />
+            <IconButton label={LABELS.zoomPage[locale]} onClick={() => openViewer(viewerStart)}>
+              <ZoomInIcon />
             </IconButton>
-          )}
-          <IconButton label={LABELS.close[locale]} onClick={handleCloseBook}>
-            <CloseIcon />
-          </IconButton>
-        </div>
+            {canFullscreen && (
+              <IconButton
+                label={isFullscreen ? LABELS.exitFullscreen[locale] : LABELS.fullscreen[locale]}
+                onClick={toggleFullscreen}
+              >
+                {isFullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
+              </IconButton>
+            )}
+            <IconButton label={LABELS.close[locale]} onClick={handleCloseBook}>
+              <CloseIcon />
+            </IconButton>
+          </div>
+        )}
       </div>
 
       {viewerPage !== null && (

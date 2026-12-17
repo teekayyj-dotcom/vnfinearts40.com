@@ -2,12 +2,14 @@
  * The book fills whatever height the page header leaves (the wrapper is a flex child
  * of the page's <main>), so the whole reader fits one screen without scrolling.
  * --book-reserve is the vertical space taken by everything that is not the book:
- * page header, wrapper/scene padding and the controls row.
+ * page header and wrapper/scene padding. The footer floats over the bottom edge.
  */
 .wrapper {
-  --book-reserve: 240px;
+  --book-reserve: 170px;
+  /* Room each side for the page-turn arrows. */
+  --book-side: 220px;
   /* Spread is 2:1, so the width is capped at twice the height that is left over. */
-  --book-w: min(76vw, 1080px, max((100svh - var(--book-reserve)) * 2, 480px));
+  --book-w: min(100vw - var(--book-side), 1600px, max((100svh - var(--book-reserve)) * 2, 480px));
   /* Book palette. Board colour is sampled from the cover artwork's background. */
   --board: #3b332c;
   --board-edge: #4a4038;
@@ -62,18 +64,21 @@
 
 /* Closed: lying at an angle so the fore-edge and bottom edge show. The angle brings
    the top-right corner toward the viewer, so the book is pushed back (smaller) and
-   down a little to keep that corner inside the wrapper, which clips. */
+   down a little to keep that corner inside the wrapper, which clips. scale3d keeps the
+   closed book smaller than the open spread, which fills the reader. */
 .bookStageClosed {
-  transform: translate3d(-25%, 5%, -420px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
+  transform: translate3d(-25%, 5%, -420px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg)
+    scale3d(0.82, 0.82, 0.82);
   cursor: pointer;
 }
 
 .bookStageClosed:hover {
-  transform: translate3d(-25%, calc(5% - 6px), -396px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg);
+  transform: translate3d(-25%, calc(5% - 6px), -396px) rotateX(22deg) rotateY(-22deg) rotateZ(-4deg)
+    scale3d(0.82, 0.82, 0.82);
 }
 
 .bookStageOpen {
-  transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale3d(1, 1, 1);
 }
 
 /* Soft ambient shadow underneath the book */
@@ -462,11 +467,18 @@
 /* Footer holds the open hint and the controls in the same slot, so opening the
    book swaps one for the other without moving the book. */
 .footer {
-  position: relative;
+  position: absolute;
+  right: 0;
+  bottom: var(--space-4);
+  left: 0;
   display: flex;
   justify-content: center;
-  margin-top: var(--space-5);
   z-index: var(--z-content);
+  pointer-events: none;
+}
+
+.footer > * {
+  pointer-events: auto;
 }
 
 .openHint {
@@ -686,7 +698,7 @@
 
 /* Full screen: no page header above, so the book can use more of the height. */
 .wrapper:fullscreen {
-  --book-reserve: 150px;
+  --book-reserve: 80px;
 
   background: radial-gradient(
     ellipse at 50% 40%,
@@ -899,14 +911,14 @@
    ========================================================================== */
 @media (max-width: 991px) {
   .wrapper {
-    --book-w: min(78vw, max((100svh - var(--book-reserve)) * 2, 480px));
+    --book-side: 160px;
   }
 }
 
 @media (max-width: 767px) {
   .wrapper {
     /* Taller header on phones (title and subtitle wrap to two lines each). */
-    --book-reserve: 260px;
+    --book-reserve: 210px;
 
     padding: var(--space-3) var(--space-3) var(--space-5);
   }
@@ -914,7 +926,7 @@
     padding: var(--space-2) 0;
   }
   .footer {
-    margin-top: var(--space-4);
+    bottom: var(--space-3);
   }
   .counter {
     min-width: 3.8em;
