@@ -32,6 +32,17 @@ import styles from './CatalogBook.module.css'
 
 type FlipDirection = 'next' | 'prev'
 
+/**
+ * A turn in three steps, so no heavy frame ever lands while something is moving:
+ * - prepare: the leaf (sheet on phones) is mounted at rest, exactly over the page it
+ *   copies, so nothing visibly changes; the turn waits until every image in the book is
+ *   decoded and one frame has been painted with the leaf in place.
+ * - run: the leaf turns.
+ * - land (spreads): the leaf lies on its new side while the page under it switches to the
+ *   same picture; it is removed only once that page has painted.
+ */
+type FlipPhase = 'prepare' | 'run' | 'land'
+
 interface FlipState {
   direction: FlipDirection
   frontSrc: string
@@ -74,6 +85,8 @@ const STACK_MAX_PX = 6
 const SHOW_TOOLBAR = false
 
 const FLIP_DURATION_MS = 700
+/** Longest a turn waits for images to decode before it moves anyway (slow network). */
+const FLIP_SETTLE_MAX_MS = 300
 /**
  * One easing for the whole turn (Web Animations applies it to the whole effect, not per
  * keyframe), so the leaf never slows to a stop while it is edge-on and invisible.
@@ -112,6 +125,7 @@ export function CatalogBook() {
   /** Index into CATALOG_PAGES. In spread mode always even (the spread's left page). */
   const [pageIndex, setPageIndex] = useState(0)
   const [flip, setFlip] = useState<FlipState | null>(null)
+  const [flipPhase, setFlipPhase] = useState<FlipPhase>('prepare')
   /** Index into CATALOG_PAGES of the page open in the viewer, or null when closed. */
   const [viewerPage, setViewerPage] = useState<number | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -196,6 +210,7 @@ export function CatalogBook() {
       }
       turningRef.current = true
       void decodeImages([next.frontSrc, next.backSrc, underLeft, underRight]).then(() => {
+        setFlipPhase('prepare')
         setFlip(next)
         setPageIndex(targetSpreadIndex * 2)
       })
@@ -219,6 +234,7 @@ export function CatalogBook() {
       }
       turningRef.current = true
       void decodeImages([currentPage.src, nextPage.src]).then(() => {
+        setFlipPhase('prepare')
         setFlip(next)
         setPageIndex(targetIndex)
       })
@@ -269,8 +285,9 @@ export function CatalogBook() {
 
   // Spread-mode page turn. Keyframe offsets are fractions of the turn (0.5 = leaf
   // upright), so the shading on the leaf and the shadow it casts stay in step with it.
+  const flipRunning = flipPhase !== 'prepare'
   useLayoutEffect(() => {
-    if (!flip || singlePage) return
+    if (!flip || singlePage || !flipRunning) return
     const leaf = leafRef.current
     if (!leaf) return
 
@@ -318,9 +335,7 @@ export function CatalogBook() {
     let cancelled = false
     leafAnim.finished
       .then(() => {
-        if (cancelled) return
-        turningRef.current = false
-        setFlip(null)
+        if (!cancelled) setFlipPhase('land')
       })
       .catch(() => undefined)
 
@@ -329,7 +344,39 @@ export function CatalogBook() {
       leafAnim.cancel()
       for (const anim of others) anim?.cancel()
     }
-  }, [flip, singlePage])
+  }, [flip, singlePage, flipRunning])
+
+  // The prepare and land steps (see FlipPhase): wait until every image in the book is
+  // decoded, then for two frames, so the frame that shows the change has been painted.
+  useEffect(() => {
+    if (!flip || flipPhase === 'run') return
+    const root = wrapperRef.current
+    if (!root) return
+    let cancelled = false
+    let frame = 0
+    const decoded = Promise.all(
+      Array.from(root.querySelectorAll('img'), (img) => img.decode().catch(() => undefined)),
+    )
+    const timeout = new Promise((resolve) => window.setTimeout(resolve, FLIP_SETTLE_MAX_MS))
+    void Promise.race([decoded, timeout]).then(() => {
+      if (cancelled) return
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (cancelled) return
+          if (flipPhase === 'prepare') {
+            setFlipPhase('run')
+          } else {
+            turningRef.current = false
+            setFlip(null)
+          }
+        })
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
+  }, [flip, flipPhase])
 
   // Switching between the single-page and spread layouts unmounts the turning leaf
   // before its animation can finish, so drop any turn in progress when it changes.
@@ -385,7 +432,10 @@ export function CatalogBook() {
   const firstSpread = CATALOG_SPREADS[0]
   // The open cover's inside carries page 1, so it stays while page 1 is what the left
   // side shows, including during the turn away from (or back to) the first spread.
-  const shownLeftPage = flip?.underLeft ?? currentSpread.leftPage
+  // Once the leaf has landed, the pages under it already show the new spread.
+  const underTurn = flip && flipPhase !== 'land' ? flip : null
+  const shownLeftPage = underTurn?.underLeft ?? currentSpread.leftPage
+  const shownRightPage = underTurn?.underRight ?? currentSpread.rightPage
   const hideCoverLeaf = isOpen && shownLeftPage !== firstSpread?.leftPage
   // Page-stack edges at each outer edge: the left grows and the right shrinks as the
   // reader moves through the book.
@@ -465,7 +515,13 @@ export function CatalogBook() {
                 {flip && (
                   <div
                     className={`${styles.mobileFlipSheet} ${
-                      flip.direction === 'next' ? styles.mobileFlipNext : styles.mobileFlipPrev
+                      flip.direction === 'next'
+                        ? flipRunning
+                          ? styles.mobileFlipNext
+                          : styles.mobileFlipRestNext
+                        : flipRunning
+                          ? styles.mobileFlipPrev
+                          : styles.mobileFlipRestPrev
                     }`}
                     onAnimationEnd={handleFlipEnd}
                   >
@@ -501,8 +557,9 @@ export function CatalogBook() {
               }`}
               style={
                 {
-                  '--stack-left': `${stackLeftPx}px`,
-                  '--stack-right': `${stackRightPx}px`,
+                  '--stack-max': `${STACK_MAX_PX}px`,
+                  '--stack-left': stackLeftPx / STACK_MAX_PX,
+                  '--stack-right': stackRightPx / STACK_MAX_PX,
                 } as CSSProperties
               }
             >
@@ -563,7 +620,7 @@ export function CatalogBook() {
                   aria-label={isOpen ? nextLabel : LABELS.openHint[locale]}
                 >
                   <img
-                    src={flip?.underRight ?? currentSpread.rightPage}
+                    src={shownRightPage}
                     alt={pageAlt(locale, currentSpread.rightNumber)}
                     className={styles.pageImage}
                   />
