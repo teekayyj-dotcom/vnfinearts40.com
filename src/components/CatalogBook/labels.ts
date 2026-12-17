@@ -12,7 +12,6 @@ export const LABELS = {
   prev: { vi: 'Trang trước', en: 'Previous page' },
   next: { vi: 'Trang sau', en: 'Next page' },
   close: { vi: 'Đóng sách', en: 'Close the book' },
-  restart: { vi: 'Đọc lại từ đầu', en: 'Back to the start' },
   spread: { vi: 'Trang đôi', en: 'Spread' },
   page: { vi: 'Trang', en: 'Page' },
   goToSpread: { vi: 'Chọn trang đôi', en: 'Go to spread' },

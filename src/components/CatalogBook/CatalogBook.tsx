@@ -24,7 +24,6 @@ import {
   CloseIcon,
   ExitFullscreenIcon,
   FullscreenIcon,
-  RestartIcon,
   ZoomInIcon,
 } from './icons'
 import { LABELS, pageAlt } from './labels'
@@ -161,7 +160,7 @@ export function CatalogBook() {
     setIsOpen(false)
   }, [isOpen])
 
-  /** Jumps without a page-turn animation (slider, "back to the start"). */
+  /** Jumps without a page-turn animation (slider). */
   const jumpTo = useCallback((index: number) => {
     if (turningRef.current) return
     setPageIndex(index)
@@ -230,11 +229,11 @@ export function CatalogBook() {
     else turn('prev')
   }, [isAtStart, handleCloseBook, turn])
 
-  /** Forward from the last page goes back to the start. */
+  /** Forward from the last page closes the book, back on its front cover. */
   const goNext = useCallback(() => {
-    if (isAtEnd) jumpTo(0)
+    if (isAtEnd) handleCloseBook()
     else turn('next')
-  }, [isAtEnd, jumpTo, turn])
+  }, [isAtEnd, handleCloseBook, turn])
 
   const openViewer = useCallback((index: number) => {
     setViewerPage(Math.max(index, SINGLE_PAGE_START_INDEX))
@@ -342,13 +341,13 @@ export function CatalogBook() {
     if (!isOpen || viewerPage !== null) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return
-      if (e.key === 'ArrowRight') turn('next')
+      if (e.key === 'ArrowRight') goNext()
       else if (e.key === 'ArrowLeft') turn('prev')
       else if (e.key === 'Escape') handleCloseBook()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isOpen, viewerPage, turn, handleCloseBook])
+  }, [isOpen, viewerPage, goNext, turn, handleCloseBook])
 
   const handleTouchStart = (e: TouchEvent) => {
     // Only a one-finger touch can be a swipe; two fingers are a pinch-zoom.
@@ -370,7 +369,8 @@ export function CatalogBook() {
     const delta = endX - touchStartX.current
     touchStartX.current = null
     if (Math.abs(delta) < 40) return
-    turnSinglePage(delta < 0 ? 'next' : 'prev')
+    if (delta < 0) goNext()
+    else turnSinglePage('prev')
   }
 
   if (!currentSpread || !currentPage) return null
@@ -387,8 +387,8 @@ export function CatalogBook() {
   const stackRightPx = STACK_MAX_PX - stackLeftPx
   const controlsTabIndex = isOpen ? 0 : -1
   const prevLabel = isAtStart ? LABELS.close[locale] : LABELS.prev[locale]
-  const nextLabel = isAtEnd ? LABELS.restart[locale] : LABELS.next[locale]
-  const nextIcon = isAtEnd ? <RestartIcon /> : <ChevronRightIcon />
+  const nextLabel = isAtEnd ? LABELS.close[locale] : LABELS.next[locale]
+  const rightPage = CATALOG_PAGES[pageIndex + 1]
   // The viewer opens on the left page of a spread, or the right one on the title
   // spread, whose left half (page 1) the viewer leaves out.
   const viewerStart = singlePage ? singleIndex : Math.max(pageIndex, SINGLE_PAGE_START_INDEX)
@@ -452,9 +452,8 @@ export function CatalogBook() {
                   <button
                     type="button"
                     className={styles.mobileTapZoneRight}
-                    onClick={() => turnSinglePage('next')}
-                    disabled={isAtEnd}
-                    aria-label={LABELS.next[locale]}
+                    onClick={goNext}
+                    aria-label={nextLabel}
                   />
                 </div>
                 {flip && (
@@ -546,17 +545,16 @@ export function CatalogBook() {
                 <div className={styles.bottomEdge} />
                 <div
                   className={`${styles.page} ${styles.pageRight}`}
-                  onClick={() => (isOpen ? turnSpread('next') : handleOpenBook())}
+                  onClick={() => (isOpen ? goNext() : handleOpenBook())}
                   role="button"
                   tabIndex={controlsTabIndex}
-                  aria-disabled={isOpen && isAtEnd}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
-                      if (isOpen) turnSpread('next')
+                      if (isOpen) goNext()
                       else handleOpenBook()
                     }
                   }}
-                  aria-label={isOpen ? LABELS.next[locale] : LABELS.openHint[locale]}
+                  aria-label={isOpen ? nextLabel : LABELS.openHint[locale]}
                 >
                   <img
                     src={flip?.underRight ?? currentSpread.rightPage}
@@ -564,14 +562,16 @@ export function CatalogBook() {
                     className={styles.pageImage}
                   />
                 </div>
-                <IconButton
-                  label={`${LABELS.zoomPage[locale]} ${currentSpread.rightNumber}`}
-                  onClick={() => openViewer(pageIndex + 1)}
-                  tabIndex={controlsTabIndex}
-                  className={`${styles.pageZoom} ${styles.pageZoomRight}`}
-                >
-                  <ZoomInIcon size={18} />
-                </IconButton>
+                {rightPage && !rightPage.blank && (
+                  <IconButton
+                    label={`${LABELS.zoomPage[locale]} ${currentSpread.rightNumber}`}
+                    onClick={() => openViewer(pageIndex + 1)}
+                    tabIndex={controlsTabIndex}
+                    className={`${styles.pageZoom} ${styles.pageZoomRight}`}
+                  >
+                    <ZoomInIcon size={18} />
+                  </IconButton>
+                )}
               </div>
 
               {/* Front cover: swings from the right half over to the left */}
@@ -645,7 +645,7 @@ export function CatalogBook() {
               tabIndex={controlsTabIndex}
               className={`${styles.navArrow} ${styles.navNext} ${isOpen ? styles.navVisible : ''}`}
             >
-              {isAtEnd ? <RestartIcon size={22} /> : <ChevronRightIcon size={24} />}
+              <ChevronRightIcon size={24} />
             </IconButton>
           </>
         )}
@@ -670,7 +670,7 @@ export function CatalogBook() {
                 {singleIndex} / {SINGLE_PAGES.length}
               </p>
               <IconButton label={nextLabel} onClick={goNext}>
-                {nextIcon}
+                <ChevronRightIcon />
               </IconButton>
             </>
           ) : (

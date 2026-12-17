@@ -36,13 +36,6 @@ export const ChevronRightIcon = (p: IconProps) => (
   </Svg>
 )
 
-export const RestartIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M4 5v5h5" />
-    <path d="M5.5 15a7 7 0 1 0 1.2-7.3L4 10" />
-  </Svg>
-)
-
 export const ZoomInIcon = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="11" cy="11" r="6.5" />

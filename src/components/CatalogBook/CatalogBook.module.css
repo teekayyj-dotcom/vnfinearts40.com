@@ -502,15 +502,20 @@
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
+  /* Hides at once, so it is gone before the "open" hint fades into the same slot. */
   transition:
-    opacity 400ms ease 350ms,
-    transform 400ms ease 350ms;
+    opacity 200ms ease,
+    transform 200ms ease;
 }
 
 .toolbarVisible {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+  /* Shows once the cover has started to swing. */
+  transition:
+    opacity 400ms ease 350ms,
+    transform 400ms ease 350ms;
 }
 
 .iconBtn {
