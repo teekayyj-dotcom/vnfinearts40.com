@@ -43,7 +43,7 @@ export function LocaleToggle({
             onClick={() => onChange(code)}
           >
             {option.short}
-            <span className="visually-hidden"> – {option.name}</span>
+            <span className="visually-hidden"> - {option.name}</span>
           </button>
         </span>
       ))}

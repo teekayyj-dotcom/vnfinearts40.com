@@ -94,7 +94,7 @@ export const coverUi = {
     { value: 20, label: { vi: 'Nghệ sĩ', en: 'Artists' } },
     { value: 40, label: { vi: 'Tác phẩm', en: 'Works' } },
   ],
-  openCatalog: { vi: 'Xem catalog', en: 'View the catalog' },
+  openCatalog: { vi: 'Xem chi tiết', en: 'View details' },
   scrollHint: { vi: 'Cuộn xuống', en: 'Scroll down' },
   catalogSection: { vi: 'Catalog triển lãm', en: 'Exhibition catalog' },
 } as const satisfies CoverUi

@@ -34,7 +34,7 @@ Use **three.js through `@react-three/fiber` (R3F) and `@react-three/drei`** (thr
 
 - Scenes are declarative and composable, and they follow React's mount/unmount lifecycle. That makes leaks much less likely and lets 3D share state (locale, selected artwork) with the rest of the app through ordinary props and context.
 - drei provides tested helpers (camera controls, `useGLTF`, `useKTX2`, `View`, `PerformanceMonitor`, `Html`) that we don't need to write.
-- The lazy 3D chunk is large (three + R3F + drei is roughly 200–300 KB gzip, depending on drei imports). It is acceptable only because it is lazy and optional. Import drei helpers by name so tree-shaking works.
+- The lazy 3D chunk is large (three + R3F + drei is roughly 200-300 KB gzip, depending on drei imports). It is acceptable only because it is lazy and optional. Import drei helpers by name so tree-shaking works.
 - R3F major versions follow React majors. Upgrade them together.
 - Every 3D feature costs extra: a fallback image, a reduced-motion path and, for galleries, a non-3D equivalent. Budget for this when estimating.
 

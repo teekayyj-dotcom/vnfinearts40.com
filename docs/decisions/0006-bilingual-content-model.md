@@ -75,7 +75,7 @@ Adopt an i18n library only if ICU-style plurals or gender, more locales, or tran
 
 ## Alternatives considered
 
-- **react-i18next / i18next.** A mature library, but it is designed for key-based message catalogues and many locales. For two locales and structured content records, keyed strings lose the type link between "artwork 12" and its fields. It also adds about 15–20 KB.
+- **react-i18next / i18next.** A mature library, but it is designed for key-based message catalogues and many locales. For two locales and structured content records, keyed strings lose the type link between "artwork 12" and its fields. It also adds about 15-20 KB.
 - **FormatJS (react-intl).** Has strong ICU support we don't need, and similar weight.
 - **A `t(localized)` helper on the context.** Not needed. Direct indexing is just as short, fully typed, and needs no hook in pure helpers that receive `locale` as an argument.
 - **Separate builds per locale** (`/vi`, `/en` as two static sites). Good for SEO, but it doubles deploys and breaks in-page switching. This may come back in practice through prerendered locale-prefixed routes.

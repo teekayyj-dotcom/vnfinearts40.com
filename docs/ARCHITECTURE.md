@@ -4,7 +4,7 @@ Website for the exhibition **Mỹ thuật Việt Nam 40 năm Đổi mới (1986-
 
 |            |                                                                                                                                                                                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dates      | 21/12/2026 – 03/01/2027                                                                                                                                                                                                                                               |
+| Dates      | 21/12/2026 - 03/01/2027                                                                                                                                                                                                                                               |
 | Venue      | Nanyang Academy of Fine Arts (NAFA), Singapore                                                                                                                                                                                                                        |
 | Scope      | 20 artists, 40 works (painting and sculpture)                                                                                                                                                                                                                         |
 | Organisers | Embassy of Vietnam in Singapore; Ministry of Foreign Affairs of Vietnam (official forms on the header artwork: "The Embassy of the Socialist Republic of Viet Nam in the Republic of Singapore", "Ministry of Foreign Affairs of the Socialist Republic of Viet Nam") |
@@ -257,7 +257,7 @@ Details are in [ADR 0006](./decisions/0006-bilingual-content-model.md).
 - Phase 1 has no locale in the URL. That means links can't be shared per language, and crawlers only see Vietnamese. When the router arrives in Phase 2, decide on `/en/…` prefixes and `hreflang` (see ADR 0006).
 - Vietnamese strings are stored in **Unicode NFC** (precomposed). Text pasted from macOS file names or some design tools may be NFD, which can render diacritics badly in some fonts. A lint or test check should normalise or reject NFD.
 - SFU Bembo is a Vietnamese-adapted cut. When adding copy, check that every glyph renders in the brand font, especially stacked diacritics such as ẫ, ậ, ở and ự, with no fallback-font substitution. Small UI text uses `--font-sans` (system fonts, all of which cover Vietnamese).
-- Ranges are currently written with a hyphen (`1986-2026`, `21/12/2026 - 03/01/2027`), matching the copy supplied. Typographic convention would use an en dash (–). See §15.
+- Ranges are currently written with a hyphen (`1986-2026`, `21/12/2026 - 03/01/2027`), matching the copy supplied. Typographic convention would use an en dash (-). See §15.
 - Organiser names: the header artwork uses the official "Socialist Republic of Viet Nam" forms. Body copy currently uses the short form "Vietnam". The Vietnamese organiser names in `exhibition.ts` are a developer translation. See §15.
 
 ---

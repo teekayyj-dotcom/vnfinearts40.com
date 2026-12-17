@@ -33,7 +33,7 @@ function DateRange({ locale }: { locale: Locale }) {
   return (
     <>
       <time dateTime={isoDate(exhibition.openingDate)}>{start}</time>
-      {' – '}
+      {' - '}
       <time dateTime={isoDate(exhibition.closingDate)}>{end}</time>
     </>
   )
