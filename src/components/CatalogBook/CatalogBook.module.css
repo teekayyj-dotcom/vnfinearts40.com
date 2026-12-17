@@ -8,8 +8,16 @@
   --book-reserve: 170px;
   /* Room each side for the page-turn arrows. */
   --book-side: 220px;
-  /* Spread is 2:1, so the width is capped at twice the height that is left over. */
-  --book-w: min(100vw - var(--book-side), 1600px, max((100svh - var(--book-reserve)) * 2, 480px));
+  /* Board margin around the pages (top, bottom and outer edge). */
+  --inset: 10px;
+  /* Pages are square like the print (25 x 25 cm): each is (w/2 - inset) wide and
+     (h - 2 inset) tall, so the spread is h = w/2 + inset. The width is capped so that
+     height fits what is left over. */
+  --book-w: min(
+    100vw - var(--book-side),
+    1600px,
+    max((100svh - var(--book-reserve) - var(--inset)) * 2, 480px)
+  );
   /* Book palette. Board colour is sampled from the cover artwork's background. */
   --board: #3b332c;
   --board-edge: #4a4038;
@@ -40,14 +48,12 @@
 
 /* ==========================================================================
    BOOK STAGE
-   The stage is the open spread (2:1). Closed, only its right half is the book.
+   The stage is the open spread (two square pages in their boards). Closed, only its right half is the book.
    Depth inside the stage (open): boards 0, stack edges 1px, pages 2px, cast
    shadow 3px, open cover 4px, turning leaf 5px. Kept within a few px so the
    perspective does not enlarge the pages over the board margin.
    ========================================================================== */
 .bookStage {
-  /* Board margin around the pages (top, bottom and outer edge). */
-  --inset: 10px;
   /* Thickness of the closed page block. */
   --thick: 18px;
   /* 3px period: 1px lines alias into dashes once the edge is foreshortened. */
@@ -56,7 +62,8 @@
   position: relative;
   display: flex;
   width: var(--book-w);
-  aspect-ratio: 2 / 1;
+  /* Square pages (see --book-w): nothing of the artwork is cropped. */
+  height: calc(var(--book-w) / 2 + var(--inset));
   transform-style: preserve-3d;
   will-change: transform;
   transition: transform 800ms cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -179,13 +186,25 @@
   visibility: hidden;
 }
 
-.page {
+/* The pages the leaves lie on: page 1 on the left, the last page on the right. */
+.pageBase {
   position: absolute;
   top: var(--inset);
   bottom: var(--inset);
   overflow: hidden;
   background-color: var(--paper);
   transform: translate3d(0, 0, 2px);
+  pointer-events: none;
+}
+
+/* Click layer over each half, above every leaf (they lie between 2px and 7.2px).
+   Transparent: what is seen is the leaves; it only carries clicks and the corner curl. */
+.page {
+  position: absolute;
+  top: var(--inset);
+  bottom: var(--inset);
+  overflow: hidden;
+  transform: translate3d(0, 0, 8px);
   cursor: pointer;
 }
 
@@ -206,7 +225,7 @@
 }
 
 /* Gutter: a soft shadow where the page curves into the binding. */
-.pageLeft::after,
+.pageBase.pageLeft::after,
 .coverBackFace::after,
 .flipFaceBack::after {
   content: '';
@@ -221,7 +240,7 @@
   pointer-events: none;
 }
 
-.pageRight::after,
+.pageBase.pageRight::after,
 .flipFaceFront::after {
   content: '';
   position: absolute;
@@ -336,13 +355,6 @@
   pointer-events: none;
 }
 
-/* visibility, not opacity: opacity below 1 flattens a preserve-3d element, which
-   briefly shows the cover's front face over the left page. */
-.coverLeafHidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .coverFrontFace {
   position: absolute;
   inset: 0;
@@ -380,9 +392,13 @@
 }
 
 /* ==========================================================================
-   TURNING LEAF
+   LEAVES
+   Every leaf of the book, placed by drawSpread in CatalogBook.tsx. Hidden until
+   drawn; only those around the open spread are. Never opacity or overflow here:
+   either would flatten the 3D leaf.
    ========================================================================== */
 .flipLeaf {
+  visibility: hidden;
   position: absolute;
   top: var(--inset);
   bottom: var(--inset);
@@ -391,7 +407,6 @@
   transform-origin: 0% 50%;
   transform-style: preserve-3d;
   pointer-events: none;
-  z-index: 20;
   will-change: transform;
 }
 
@@ -400,7 +415,6 @@
   inset: 0;
   backface-visibility: hidden;
   background-color: var(--paper);
-  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.22);
   overflow: hidden;
 }
 
@@ -441,7 +455,6 @@
   bottom: var(--inset);
   width: calc(50% - var(--inset));
   opacity: 0;
-  transform: translate3d(0, 0, 3px);
   pointer-events: none;
 }
 
@@ -678,8 +691,8 @@
   border-color: color-mix(in srgb, var(--color-ink) 20%, transparent);
   background: color-mix(in srgb, var(--color-ink-deep) 72%, transparent);
   opacity: 0;
-  /* Above the pages (2px), below the turning leaf (5px). */
-  transform: translate3d(0, 0, 4px);
+  /* Above the leaves and the click layer (8px). */
+  transform: translate3d(0, 0, 9px);
 }
 
 .pageZoomLeft {

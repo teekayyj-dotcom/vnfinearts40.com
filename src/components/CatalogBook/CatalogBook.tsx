@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type TouchEvent,
 } from 'react'
+import { gsap } from '@/animations/gsap'
 import { useLocale } from '@/i18n'
 import {
   CATALOG_FRONT_COVER,
@@ -33,27 +34,66 @@ import styles from './CatalogBook.module.css'
 type FlipDirection = 'next' | 'prev'
 
 /**
- * A turn in three steps, so no heavy frame ever lands while something is moving:
- * - prepare: the leaf (sheet on phones) is mounted at rest, exactly over the page it
- *   copies, so nothing visibly changes; the turn waits until every image in the book is
- *   decoded and one frame has been painted with the leaf in place.
- * - run: the leaf turns.
- * - land (spreads): the leaf lies on its new side while the page under it switches to the
- *   same picture; it is removed only once that page has painted.
+ * A single-page turn (phones) in two steps, so no heavy frame lands while it moves:
+ * - prepare: the sheet is mounted at rest, exactly over the page it copies, so nothing
+ *   visibly changes; the turn waits until every image in the book is decoded and one
+ *   frame has been painted with the sheet in place.
+ * - run: the sheet turns.
  */
-type FlipPhase = 'prepare' | 'run' | 'land'
+type FlipPhase = 'prepare' | 'run'
 
+/** A single-page turn (phones): the sheet that flies off, or in. */
 interface FlipState {
   direction: FlipDirection
   frontSrc: string
   backSrc: string
-  /**
-   * What the static pages under the turning leaf show while it moves (spread mode).
-   * The side the leaf has not reached yet keeps its old page until the leaf lands.
-   */
-  underLeft?: string
-  underRight?: string
 }
+
+/*
+ * Spread mode (the printed book, after the reader in Pho-thai-v2): every leaf of the book is
+ * in the DOM for good, one per turn: its front is a spread's right page, its back the next
+ * spread's left page. Nothing is mounted, unmounted or re-sourced while pages turn. One
+ * number, `turn` (spreads turned so far; its fraction is the leaf turning now), is tweened
+ * by GSAP and written straight to the leaves' styles every frame, with no React render.
+ * A new click retargets the tween from wherever the leaf is, so fast clicks never jump.
+ */
+
+/** Every leaf: front = right page of spread j, back = left page of spread j + 1. */
+const LEAVES = CATALOG_SPREADS.slice(0, -1).map((spread, j) => ({
+  front: spread.rightPage,
+  back: CATALOG_SPREADS[j + 1]?.leftPage ?? spread.rightPage,
+}))
+
+/** Seconds for one turn, and its ease (slow lift, soft landing). */
+const TURN_S = 0.9
+const TURN_EASE = 'power1.inOut'
+
+/**
+ * Depths (px) inside the book stage. Base pages lie at 2px, the cast shadows sit just above
+ * whatever page they fall on, the open cover's inside (page 1) is at 5px. Unturned leaves
+ * stack on the right from 2.2px (the next page on top); turned ones on the left from 5.3px,
+ * above the open cover (the last turned on top). The click layer is above them all.
+ */
+const LEAF_GAP_PX = 0.08
+const RIGHT_STACK_PX = 2.2
+const LEFT_STACK_PX = 5.3
+const rightLeafZ = (j: number) => RIGHT_STACK_PX + (LEAVES.length - j) * LEAF_GAP_PX
+const leftLeafZ = (j: number) => LEFT_STACK_PX + j * LEAF_GAP_PX
+
+/** Leaves drawn around the open spread (the rest are buried under them). */
+const LEAF_DRAW_RANGE = 2
+/** Leaves that carry their pictures around the open spread (others are plain paper). */
+const LEAF_IMAGE_RANGE = 4
+
+/** Darkest the shade on a turning leaf, and the shadow it casts, get. */
+const SHADE_MAX = 0.55
+const CAST_MAX = 0.7
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+/** 0 → 1 → 0 over [0, width] of `t`, as a smooth bump. */
+const bump = (t: number, width: number) =>
+  t <= 0 || t >= width ? 0 : Math.sin((Math.PI * t) / width)
 
 /**
  * One page at a time on phones and on portrait tablets, where a two-page spread
@@ -84,14 +124,8 @@ const STACK_MAX_PX = 6
  */
 const SHOW_TOOLBAR = false
 
-const FLIP_DURATION_MS = 700
 /** Longest a turn waits for images to decode before it moves anyway (slow network). */
 const FLIP_SETTLE_MAX_MS = 300
-/**
- * One easing for the whole turn (Web Animations applies it to the whole effect, not per
- * keyframe), so the leaf never slows to a stop while it is edge-on and invisible.
- */
-const FLIP_EASING = 'cubic-bezier(0.3, 0.1, 0.25, 1)'
 
 interface IconButtonProps {
   label: string
@@ -136,11 +170,13 @@ export function CatalogBook() {
   const touchStartX = useRef<number | null>(null)
   /** True from the moment a turn is requested until its animation ends. */
   const turningRef = useRef(false)
-  const leafRef = useRef<HTMLDivElement>(null)
-  const frontShadeRef = useRef<HTMLSpanElement>(null)
-  const backShadeRef = useRef<HTMLSpanElement>(null)
   const castLeftRef = useRef<HTMLDivElement>(null)
   const castRightRef = useRef<HTMLDivElement>(null)
+  /** Spread mode: the leaf elements, the drawn `turn`, where it is heading, and its tween. */
+  const leafEls = useRef<(HTMLDivElement | null)[]>([])
+  const navRef = useRef({ turn: 0 })
+  const targetRef = useRef(0)
+  const tweenRef = useRef<gsap.core.Tween | null>(null)
 
   const totalPages = CATALOG_PAGES.length
   const totalSpreads = CATALOG_SPREADS.length
@@ -187,36 +223,89 @@ export function CatalogBook() {
     setPageIndex(index)
   }, [])
 
-  const turnSpread = useCallback(
-    (direction: FlipDirection) => {
-      if (!isOpen || turningRef.current) return
-      const targetSpreadIndex = direction === 'next' ? spreadIndex + 1 : spreadIndex - 1
-      if (targetSpreadIndex < 0 || targetSpreadIndex >= totalSpreads) return
+  /** Writes the spread-mode book for the current `turn`: leaves, their shading, cast shadows. */
+  const drawSpread = useCallback(() => {
+    const turn = navRef.current.turn
+    const top = Math.floor(turn)
+    leafEls.current.forEach((leaf, j) => {
+      if (!leaf) return
+      const drawn = j >= top - LEAF_DRAW_RANGE && j <= top + LEAF_DRAW_RANGE
+      const visibility = drawn ? 'visible' : 'hidden'
+      if (leaf.style.visibility !== visibility) leaf.style.visibility = visibility
+      if (!drawn) return
+      const t = clamp01(turn - j)
+      const z = lerp(rightLeafZ(j), leftLeafZ(j), t)
+      leaf.style.transform = `translate3d(0, 0, ${z.toFixed(3)}px) rotateY(${(-180 * t).toFixed(3)}deg)`
+      // Each face darkens as it turns away from the light, most when upright.
+      const shade = (Math.sin(Math.PI * t) * SHADE_MAX).toFixed(3)
+      const faces = leaf.querySelectorAll<HTMLElement>('[data-shade]')
+      faces.forEach((face) => {
+        face.style.opacity = shade
+      })
+    })
+    // The leaf turning now (if any) casts a shadow on the page it uncovers, early in the
+    // turn, and on the page it is about to cover, late: a smooth bump on each side.
+    const t = turn - top
+    const castRight = castRightRef.current
+    const castLeft = castLeftRef.current
+    if (castRight) {
+      castRight.style.opacity = (bump(t, 0.55) * CAST_MAX).toFixed(3)
+      castRight.style.transform = `translate3d(0, 0, ${(rightLeafZ(top + 1) + LEAF_GAP_PX / 2).toFixed(3)}px)`
+    }
+    if (castLeft) {
+      castLeft.style.opacity = (bump(1 - t, 0.55) * (t > 0 ? CAST_MAX : 0)).toFixed(3)
+      castLeft.style.transform = `translate3d(0, 0, ${(leftLeafZ(top - 1) + LEAF_GAP_PX / 2).toFixed(3)}px)`
+    }
+  }, [])
 
-      const nextSpread = CATALOG_SPREADS[targetSpreadIndex]
-      if (!currentSpread || !nextSpread) return
-
-      const isNext = direction === 'next'
-      // Turning forward the leaf lands on the left, so the left keeps the old page;
-      // turning back it lands on the right, so the right keeps the old page.
-      const underLeft = isNext ? currentSpread.leftPage : nextSpread.leftPage
-      const underRight = isNext ? nextSpread.rightPage : currentSpread.rightPage
-      const next: FlipState = {
-        direction,
-        frontSrc: isNext ? currentSpread.rightPage : nextSpread.rightPage,
-        backSrc: isNext ? nextSpread.leftPage : currentSpread.leftPage,
-        underLeft,
-        underRight,
-      }
-      turningRef.current = true
-      void decodeImages([next.frontSrc, next.backSrc, underLeft, underRight]).then(() => {
-        setFlipPhase('prepare')
-        setFlip(next)
-        setPageIndex(targetSpreadIndex * 2)
+  /** Tweens `turn` to spread `target`, from wherever the leaves are now. */
+  const animateSpreadTo = useCallback(
+    (target: number) => {
+      const from = navRef.current.turn
+      const inFlight = tweenRef.current?.isActive() ?? false
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      tweenRef.current?.kill()
+      tweenRef.current = gsap.to(navRef.current, {
+        turn: target,
+        // Further to go (fast clicks) takes a little longer, never more than 1.6 turns' time.
+        duration: reduceMotion ? 0 : TURN_S * Math.min(1.6, Math.max(0.6, Math.abs(target - from))),
+        // Already moving: carry on at speed instead of easing in from a standstill again.
+        ease: inFlight ? 'power1.out' : TURN_EASE,
+        onUpdate: drawSpread,
+        onComplete: () => {
+          tweenRef.current = null
+        },
       })
     },
-    [isOpen, spreadIndex, totalSpreads, currentSpread],
+    [drawSpread],
   )
+
+  const turnSpread = useCallback(
+    (direction: FlipDirection) => {
+      if (!isOpen) return
+      const target = targetRef.current + (direction === 'next' ? 1 : -1)
+      if (target < 0 || target >= totalSpreads) return
+      targetRef.current = target
+      setPageIndex(target * 2)
+      animateSpreadTo(target)
+    },
+    [isOpen, totalSpreads, animateSpreadTo],
+  )
+
+  // Any other change of spread (closing the book, the viewer, the slider, a layout switch)
+  // puts the leaves there at once; then draw.
+  useLayoutEffect(() => {
+    if (singlePage) return
+    if (targetRef.current !== spreadIndex) {
+      tweenRef.current?.kill()
+      tweenRef.current = null
+      targetRef.current = spreadIndex
+      navRef.current.turn = spreadIndex
+    }
+    drawSpread()
+  }, [spreadIndex, singlePage, drawSpread])
+
+  useEffect(() => () => void tweenRef.current?.kill(), [])
 
   const turnSinglePage = useCallback(
     (direction: FlipDirection) => {
@@ -283,73 +372,12 @@ export function CatalogBook() {
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
 
-  // Spread-mode page turn. Keyframe offsets are fractions of the turn (0.5 = leaf
-  // upright), so the shading on the leaf and the shadow it casts stay in step with it.
   const flipRunning = flipPhase !== 'prepare'
-  useLayoutEffect(() => {
-    if (!flip || singlePage || !flipRunning) return
-    const leaf = leafRef.current
-    if (!leaf) return
 
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const timing: KeyframeAnimationOptions = {
-      duration: reduceMotion ? 1 : FLIP_DURATION_MS,
-      easing: FLIP_EASING,
-      fill: 'forwards',
-    }
-    const isNext = flip.direction === 'next'
-    const [fromDeg, toDeg] = isNext ? [0, -180] : [-180, 0]
-    const leafAnim = leaf.animate(
-      [
-        { transform: `translate3d(0, 0, 5px) rotateY(${fromDeg}deg)` },
-        { transform: `translate3d(0, 0, 5px) rotateY(${toDeg}deg)` },
-      ],
-      timing,
-    )
-
-    // Each face darkens as it turns away from the light, most when upright.
-    const shade: Keyframe[] = [{ opacity: 0 }, { opacity: 0.55, offset: 0.5 }, { opacity: 0 }]
-    // The page being uncovered carries the leaf's shadow early in the turn; the page
-    // being covered picks it up late, just before the leaf lands on it.
-    const castDeparting: Keyframe[] = [
-      { opacity: 0 },
-      { opacity: 0.7, offset: 0.1 },
-      { opacity: 0, offset: 0.55 },
-      { opacity: 0 },
-    ]
-    const castLanding: Keyframe[] = [
-      { opacity: 0 },
-      { opacity: 0, offset: 0.45 },
-      { opacity: 0.7, offset: 0.92 },
-      { opacity: 0 },
-    ]
-    const landing = isNext ? castLeftRef.current : castRightRef.current
-    const departing = isNext ? castRightRef.current : castLeftRef.current
-    const others = [
-      frontShadeRef.current?.animate(shade, timing),
-      backShadeRef.current?.animate(shade, timing),
-      landing?.animate(castLanding, timing),
-      departing?.animate(castDeparting, timing),
-    ]
-
-    let cancelled = false
-    leafAnim.finished
-      .then(() => {
-        if (!cancelled) setFlipPhase('land')
-      })
-      .catch(() => undefined)
-
-    return () => {
-      cancelled = true
-      leafAnim.cancel()
-      for (const anim of others) anim?.cancel()
-    }
-  }, [flip, singlePage, flipRunning])
-
-  // The prepare and land steps (see FlipPhase): wait until every image in the book is
-  // decoded, then for two frames, so the frame that shows the change has been painted.
+  // The prepare step (see FlipPhase): wait until every image in the book is decoded, then
+  // for two frames, so the frame that shows the sheet in place has been painted.
   useEffect(() => {
-    if (!flip || flipPhase === 'run') return
+    if (!flip || flipPhase !== 'prepare') return
     const root = wrapperRef.current
     if (!root) return
     let cancelled = false
@@ -362,13 +390,7 @@ export function CatalogBook() {
       if (cancelled) return
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
-          if (cancelled) return
-          if (flipPhase === 'prepare') {
-            setFlipPhase('run')
-          } else {
-            turningRef.current = false
-            setFlip(null)
-          }
+          if (!cancelled) setFlipPhase('run')
         })
       })
     })
@@ -430,13 +452,7 @@ export function CatalogBook() {
   if (!currentSpread || !currentPage) return null
 
   const firstSpread = CATALOG_SPREADS[0]
-  // The open cover's inside carries page 1, so it stays while page 1 is what the left
-  // side shows, including during the turn away from (or back to) the first spread.
-  // Once the leaf has landed, the pages under it already show the new spread.
-  const underTurn = flip && flipPhase !== 'land' ? flip : null
-  const shownLeftPage = underTurn?.underLeft ?? currentSpread.leftPage
-  const shownRightPage = underTurn?.underRight ?? currentSpread.rightPage
-  const hideCoverLeaf = isOpen && shownLeftPage !== firstSpread?.leftPage
+  const lastSpread = CATALOG_SPREADS[totalSpreads - 1]
   // Page-stack edges at each outer edge: the left grows and the right shrinks as the
   // reader moves through the book.
   const readFraction = totalSpreads > 1 ? spreadIndex / (totalSpreads - 1) : 0
@@ -569,6 +585,13 @@ export function CatalogBook() {
               <div className={styles.leftSide}>
                 <div className={styles.boardLeft} />
                 <div className={styles.stackEdgeLeft} />
+                {/* Under every turned leaf: page 1 (also on the inside of the open cover) */}
+                {firstSpread && (
+                  <div className={`${styles.pageBase} ${styles.pageLeft}`} aria-hidden="true">
+                    <img src={firstSpread.leftPage} alt="" className={styles.pageImage} />
+                  </div>
+                )}
+                {/* Click layer over the leaves (the pictures are on the leaves themselves) */}
                 <div
                   className={`${styles.page} ${styles.pageLeft}`}
                   onClick={() => turnSpread('prev')}
@@ -579,13 +602,7 @@ export function CatalogBook() {
                     if (e.key === 'Enter' || e.key === ' ') turnSpread('prev')
                   }}
                   aria-label={LABELS.prev[locale]}
-                >
-                  <img
-                    src={shownLeftPage}
-                    alt={pageAlt(locale, currentSpread.leftNumber)}
-                    className={styles.pageImage}
-                  />
-                </div>
+                />
                 {/* Page 1 (left of the title spread) is not in the viewer */}
                 {spreadIndex > 0 && (
                   <IconButton
@@ -606,6 +623,12 @@ export function CatalogBook() {
                 {/* Page-block faces that give the closed book its thickness */}
                 <div className={styles.foreEdge} />
                 <div className={styles.bottomEdge} />
+                {/* Under every unturned leaf: the last right-hand page */}
+                {lastSpread && (
+                  <div className={`${styles.pageBase} ${styles.pageRight}`} aria-hidden="true">
+                    <img src={lastSpread.rightPage} alt="" className={styles.pageImage} />
+                  </div>
+                )}
                 <div
                   className={`${styles.page} ${styles.pageRight}`}
                   onClick={() => (isOpen ? goNext() : handleOpenBook())}
@@ -618,13 +641,7 @@ export function CatalogBook() {
                     }
                   }}
                   aria-label={isOpen ? nextLabel : LABELS.openHint[locale]}
-                >
-                  <img
-                    src={shownRightPage}
-                    alt={pageAlt(locale, currentSpread.rightNumber)}
-                    className={styles.pageImage}
-                  />
-                </div>
+                />
                 {rightPage && !rightPage.blank && (
                   <IconButton
                     label={`${LABELS.zoomPage[locale]} ${currentSpread.rightNumber}`}
@@ -639,9 +656,7 @@ export function CatalogBook() {
 
               {/* Front cover: swings from the right half over to the left */}
               <div
-                className={`${styles.coverLeaf} ${isOpen ? styles.coverLeafOpen : ''} ${
-                  hideCoverLeaf ? styles.coverLeafHidden : ''
-                }`}
+                className={`${styles.coverLeaf} ${isOpen ? styles.coverLeafOpen : ''}`}
                 onClick={handleOpenBook}
                 role={isOpen ? undefined : 'button'}
                 tabIndex={isOpen ? -1 : 0}
@@ -669,36 +684,51 @@ export function CatalogBook() {
                 )}
               </div>
 
-              {/* Animated 3D page-turn leaf, driven by the Web Animations effect above */}
-              {flip && (
-                <>
-                  <div ref={castLeftRef} className={`${styles.flipCast} ${styles.flipCastLeft}`} />
+              {/* Shadows a turning leaf casts on the pages beneath it (drawSpread) */}
+              <div ref={castLeftRef} className={`${styles.flipCast} ${styles.flipCastLeft}`} />
+              <div ref={castRightRef} className={`${styles.flipCast} ${styles.flipCastRight}`} />
+
+              {/* Every leaf of the book, positioned and shaded by drawSpread */}
+              {LEAVES.map((leaf, j) => {
+                const withImages = Math.abs(j - spreadIndex) <= LEAF_IMAGE_RANGE
+                return (
                   <div
-                    ref={castRightRef}
-                    className={`${styles.flipCast} ${styles.flipCastRight}`}
-                  />
-                  <div
-                    ref={leafRef}
-                    className={styles.flipLeaf}
-                    style={{
-                      transform: `translate3d(0, 0, 5px) rotateY(${
-                        flip.direction === 'next' ? 0 : -180
-                      }deg)`,
+                    key={leaf.front}
+                    ref={(el) => {
+                      leafEls.current[j] = el
                     }}
+                    className={styles.flipLeaf}
+                    aria-hidden="true"
                   >
                     <div className={`${styles.flipFace} ${styles.flipFaceFront}`}>
-                      <img src={flip.frontSrc} alt="" className={styles.pageImage} />
-                      <span ref={frontShadeRef} className={styles.flipShade} />
+                      {withImages && (
+                        <img
+                          src={leaf.front}
+                          alt=""
+                          decoding="async"
+                          className={styles.pageImage}
+                        />
+                      )}
+                      <span data-shade="" className={styles.flipShade} />
                     </div>
                     <div className={`${styles.flipFace} ${styles.flipFaceBack}`}>
-                      <img src={flip.backSrc} alt="" className={styles.pageImage} />
+                      {withImages && (
+                        <img src={leaf.back} alt="" decoding="async" className={styles.pageImage} />
+                      )}
                       <span
-                        ref={backShadeRef}
+                        data-shade=""
                         className={`${styles.flipShade} ${styles.flipShadeBack}`}
                       />
                     </div>
                   </div>
-                </>
+                )
+              })}
+
+              {/* The pictures are decorative leaves: say which pages are open instead. */}
+              {isOpen && (
+                <p className="visually-hidden" aria-live="polite">
+                  {pageAlt(locale, currentSpread.leftNumber)} - {currentSpread.rightNumber}
+                </p>
               )}
             </div>
 
