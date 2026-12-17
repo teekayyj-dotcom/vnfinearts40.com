@@ -76,3 +76,25 @@ export const comingSoonUi = {
   },
   organisedBy: { vi: 'Đơn vị tổ chức', en: 'Organised by' },
 } as const satisfies ComingSoonUi
+
+/** Copy for the cover section that opens the full site, above the catalog. */
+export interface CoverUi {
+  eyebrow: Localized
+  stats: readonly { value: number; label: Localized }[]
+  /** Button that scrolls down to the catalog. */
+  openCatalog: Localized
+  scrollHint: Localized
+  /** Accessible name of the catalog section. */
+  catalogSection: Localized
+}
+
+export const coverUi = {
+  eyebrow: { vi: 'Triển lãm mỹ thuật', en: 'Fine art exhibition' },
+  stats: [
+    { value: 20, label: { vi: 'Nghệ sĩ', en: 'Artists' } },
+    { value: 40, label: { vi: 'Tác phẩm', en: 'Works' } },
+  ],
+  openCatalog: { vi: 'Xem catalog', en: 'View the catalog' },
+  scrollHint: { vi: 'Cuộn xuống', en: 'Scroll down' },
+  catalogSection: { vi: 'Catalog triển lãm', en: 'Exhibition catalog' },
+} as const satisfies CoverUi

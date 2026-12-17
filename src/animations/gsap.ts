@@ -10,8 +10,10 @@
  */
 import { useGSAP } from '@gsap/react'
 import { gsap } from 'gsap'
+import { ScrollToPlugin } from 'gsap/ScrollToPlugin'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
-gsap.registerPlugin(useGSAP)
+gsap.registerPlugin(useGSAP, ScrollTrigger, ScrollToPlugin)
 
 /** Shared eases and durations (seconds). Mirrors the motion tokens in styles/tokens.css. */
 export const motion = {
@@ -36,4 +38,4 @@ gsap.defaults({
   duration: motion.duration.slow,
 })
 
-export { gsap, useGSAP }
+export { gsap, ScrollTrigger, useGSAP }

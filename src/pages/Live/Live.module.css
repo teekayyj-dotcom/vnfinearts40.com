@@ -1,13 +1,29 @@
 .page {
+  color: var(--color-text);
+  background-color: var(--color-ink-deep);
+}
+
+/*
+ * The reader: exactly one screen, so the book's height math (--book-reserve) holds.
+ * It slides up over the cover, so it sits above it. Its top is see-through and
+ * turns solid ink-deep over the first 35svh: while it rises, the cover dissolves into it
+ * with no hard edge, and once it has arrived the cover's blurred painting still glows
+ * faintly behind the header, so the two screens read as one surface.
+ */
+.bookSection {
   position: relative;
+  z-index: var(--z-content);
   min-height: 100svh;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(
-    ellipse at 50% 35%,
-    color-mix(in srgb, var(--color-ink) 45%, var(--color-ink-deep)) 0%,
-    var(--color-ink-deep) 75%
-  );
+  outline: none;
+  background:
+    radial-gradient(
+      ellipse at 50% 55%,
+      color-mix(in srgb, var(--color-ink) 45%, transparent) 0%,
+      transparent 70%
+    ),
+    linear-gradient(transparent, var(--color-ink-deep) 35svh);
   color: var(--color-text);
 }
 
@@ -69,4 +85,41 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+/*
+ * Cover → catalog transition (motion allowed). The page is two screens tall and the stage,
+ * one screen, stays pinned for the whole of it: nothing moves with the native scroll. The
+ * scroll position only drives the GSAP timeline in index.tsx, which moves both layers, so
+ * the whole transition shares one smoothing and never moves in two rhythms at once.
+ * Reduced motion: no stage; the cover and the catalog simply follow each other.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .page {
+    height: 200svh;
+  }
+
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+  }
+
+  .bookSection {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* Covers the book while the section rises, then fades out (see index.tsx). Same fall-off
+     as the section's own background, so its top edge is as soft as the section's. Hidden
+     (visibility) once clear, so it never catches a click. */
+  .veil {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(transparent, var(--color-ink-deep) 35svh);
+    will-change: opacity;
+  }
 }
