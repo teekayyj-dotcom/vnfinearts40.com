@@ -4,7 +4,7 @@ Website for the exhibition **Mỹ thuật Việt Nam 40 năm Đổi mới (1986-
 
 The site is bilingual (Vietnamese by default, plus English) and is built as a static single-page app with Vite, React 19 and TypeScript. three.js (React Three Fiber) and GSAP are used for 3D and motion.
 
-**Current phase:** 1, the Coming Soon page. Phase 2 is the full landing page and Phase 3 is the post-exhibition archive. The live phase is chosen at build time with `VITE_SITE_MODE`.
+**Current phase:** 2, the full site: a cover that hands over to the catalog flip-book. Phase 1 was the Coming Soon page (still in the code, `VITE_SITE_MODE=coming-soon`). Phase 2 is the full landing page and Phase 3 is the post-exhibition archive. The live phase is chosen at build time with `VITE_SITE_MODE`.
 
 ## Quick start
 

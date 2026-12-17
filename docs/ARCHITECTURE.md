@@ -316,7 +316,7 @@ Record whichever option is chosen as a new ADR that supersedes the relevant part
   - `index.html`, and files in `public/` such as `og-image.png` and `favicon.svg`: `no-cache` (revalidate), or a short max-age.
 - Once client-side routing exists, configure an SPA fallback (unknown paths → `index.html` with 200), unless routes are prerendered.
 - `VITE_SITE_MODE` is set **per deployment** in the host's build environment ([ADR 0007](./decisions/0007-site-mode-feature-flag.md)). Switching mode means changing the variable and triggering a rebuild. No code change is needed. If it is unset, the mode is `coming-soon`.
-- **Netlify** (`netlify.toml`) sets the mode per deploy context: production (`main` → vnfinearts40.com) builds `coming-soon`; branch deploys (e.g. `dev` → `dev--<site>.netlify.app`) and deploy previews build `live`. `App.tsx` compares `import.meta.env.VITE_SITE_MODE` at the `import()` site, so a `coming-soon` build contains none of the full site's code. The `?book` preview switch works only under `npm run dev`.
+- **Netlify** (`netlify.toml`) sets the mode per deploy context: production (`main` → vnfinearts40.com) builds `live` (it built `coming-soon` until the switch in Dec 2026); branch deploys (e.g. `dev` → `dev--<site>.netlify.app`) and deploy previews build `live`. `App.tsx` compares `import.meta.env.VITE_SITE_MODE` at the `import()` site, so a `coming-soon` build contains none of the full site's code. The `?book` preview switch works only under `npm run dev`.
 - Enable HTTPS, HTTP/2 or 3, and Brotli. All of these are standard on the hosts above.
 - Suggested CI gate: `npm ci && npm run format:check && npm run lint && npm run build` (the build includes the type check).
 
